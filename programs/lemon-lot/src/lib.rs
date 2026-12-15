@@ -1,6 +1,8 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
-use ephemeral_rollups_sdk::access_control::instructions::CreateEphemeralPermissionCpi;
+use ephemeral_rollups_sdk::access_control::instructions::{
+    CreateEphemeralPermissionCpi, UpdateEphemeralPermissionCpi,
+};
 use ephemeral_rollups_sdk::access_control::structs::{
     EphemeralMembersArgs, EphemeralPermission, Member,
 };
@@ -19,6 +21,9 @@ const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 declare_id!("DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R");
 
 pub mod deal;
+pub mod prices;
+mod tests;
+pub mod scoring;
 pub mod state;
 pub use state::*;
 
@@ -260,6 +265,10 @@ pub mod lemon_lot {
                 SerializableAccountMeta { pubkey: ctx.accounts.seat1.key(), is_signer: false, is_writable: true },
                 SerializableAccountMeta { pubkey: ctx.accounts.seat2.key(), is_signer: false, is_writable: true },
                 SerializableAccountMeta { pubkey: ctx.accounts.seat3.key(), is_signer: false, is_writable: true },
+                SerializableAccountMeta { pubkey: ctx.accounts.price0.key(), is_signer: false, is_writable: false },
+                SerializableAccountMeta { pubkey: ctx.accounts.price1.key(), is_signer: false, is_writable: false },
+                SerializableAccountMeta { pubkey: ctx.accounts.price2.key(), is_signer: false, is_writable: false },
+                SerializableAccountMeta { pubkey: ctx.accounts.price3.key(), is_signer: false, is_writable: false },
             ]),
                 callback_args: Some(id.to_le_bytes().to_vec()),
                 ..Default::default()
@@ -291,18 +300,146 @@ pub mod lemon_lot {
             require!(seat.table_id == table_id, LemonLotError::WrongTable);
         }
 
+        let mut prices = [Price::default(); 4];
+        for i in 0..4 {
+            let account = match i {
+                0 => ctx.accounts.price0.to_account_info(),
+                1 => ctx.accounts.price1.to_account_info(),
+                2 => ctx.accounts.price2.to_account_info(),
+                _ => ctx.accounts.price3.to_account_info(),
+            };
+            prices[i] = prices::read_price(&account, i)?;
+        }
+
         let mut_seats: [&mut Seat; SEATS] = [
             &mut ctx.accounts.seat0,
             &mut ctx.accounts.seat1,
             &mut ctx.accounts.seat2,
             &mut ctx.accounts.seat3,
         ];
-        deal::assign(mut_seats, randomness);
+        deal::assign(mut_seats, randomness, &prices);
 
+        table.prices = prices;
         table.deadline = clock.unix_timestamp + ROUND_SECS;
         table.state = STATE_LIVE;
         table.state_changed_at = clock.unix_timestamp;
         msg!("table {} dealt, deadline {}", table_id, table.deadline);
+        Ok(())
+    }
+
+    /// Ring the bell: read the four Pyth feeds on the ER, score every hand,
+    /// reveal all seats, and record the winner. Anyone may call it after the
+    /// deadline; it is the only place prices are written.
+    pub fn ring_bell(ctx: Context<RingBell>) -> Result<()> {
+        let clock = Clock::get()?;
+        let id = ctx.accounts.table.id;
+        {
+            let table = &ctx.accounts.table;
+            require!(table.state == STATE_LIVE, LemonLotError::NotLive);
+            require!(
+                clock.unix_timestamp >= table.deadline,
+                LemonLotError::TooEarly
+            );
+        }
+
+        let mut prices = [Price::default(); 4];
+        for i in 0..4 {
+            let account = match i {
+                0 => ctx.accounts.price0.to_account_info(),
+                1 => ctx.accounts.price1.to_account_info(),
+                2 => ctx.accounts.price2.to_account_info(),
+                _ => ctx.accounts.price3.to_account_info(),
+            };
+            prices[i] = prices::read_price(&account, i)?;
+        }
+
+        let mut scores = [0u64; SEATS];
+        let mut totals = [0u64; SEATS];
+        let mut revealed = [[RevealedLot::default(); LOTS]; SEATS];
+        {
+            let seats: [&Account<Seat>; SEATS] = [
+                &ctx.accounts.seat0,
+                &ctx.accounts.seat1,
+                &ctx.accounts.seat2,
+                &ctx.accounts.seat3,
+            ];
+            for i in 0..SEATS {
+                let (score, total) = scoring::score_seat(seats[i], &prices)?;
+                scores[i] = score;
+                totals[i] = total;
+                for l in 0..LOTS {
+                    revealed[i][l] = RevealedLot {
+                        asset: seats[i].lots[l].asset,
+                        true_units: seats[i].lots[l].true_units,
+                    };
+                }
+            }
+        }
+        let winner = scoring::pick_winner(&scores, &totals);
+
+        // Reveal: every seat permission becomes public.
+        let public_args = EphemeralMembersArgs {
+            is_private: false,
+            members: vec![],
+        };
+        let id_bytes = id.to_le_bytes();
+        for i in 0..SEATS {
+            let (seat, permission, bump) = match i {
+                0 => (
+                    ctx.accounts.seat0.to_account_info(),
+                    ctx.accounts.permission0.to_account_info(),
+                    ctx.bumps.seat0,
+                ),
+                1 => (
+                    ctx.accounts.seat1.to_account_info(),
+                    ctx.accounts.permission1.to_account_info(),
+                    ctx.bumps.seat1,
+                ),
+                2 => (
+                    ctx.accounts.seat2.to_account_info(),
+                    ctx.accounts.permission2.to_account_info(),
+                    ctx.bumps.seat2,
+                ),
+                _ => (
+                    ctx.accounts.seat3.to_account_info(),
+                    ctx.accounts.permission3.to_account_info(),
+                    ctx.bumps.seat3,
+                ),
+            };
+            let idx = [i as u8];
+            UpdateEphemeralPermissionCpi {
+                payer: seat.clone(),
+                permissioned_account: seat.clone(),
+                permission,
+                vault: ctx.accounts.ephemeral_vault.to_account_info(),
+                magic_program: ctx.accounts.magic_program.to_account_info(),
+                permission_program: ctx.accounts.permission_program.to_account_info(),
+                authority: seat,
+                authority_is_signer: false,
+                args: EphemeralMembersArgs {
+                    is_private: public_args.is_private,
+                    members: public_args.members.clone(),
+                },
+            }
+            .invoke_signed(&[&[SEAT_SEED, &id_bytes, &idx, &[bump]]])?;
+        }
+
+        let table = &mut ctx.accounts.table;
+        table.prices = prices;
+        table.scores = scores;
+        table.winner = winner;
+        table.revealed = revealed;
+        table.state = STATE_SETTLED;
+        table.state_changed_at = clock.unix_timestamp;
+        msg!(
+            "bell rung: winner seat {} score {} prices {}/{}/{}/{}",
+            winner,
+            scores[winner as usize],
+            prices[0].price,
+            prices[1].price,
+            prices[2].price,
+            prices[3].price
+        );
         Ok(())
     }
 }
@@ -427,6 +564,20 @@ pub enum LemonLotError {
     NotDealing,
     #[msg("wrong table")]
     WrongTable,
+    #[msg("table is not live")]
+    NotLive,
+    #[msg("the bell cannot ring before the deadline")]
+    TooEarly,
+    #[msg("wrong price feed account")]
+    WrongFeed,
+    #[msg("price feed account is malformed")]
+    BadFeed,
+    #[msg("price must be positive")]
+    BadPrice,
+    #[msg("price feed is stale")]
+    StalePrice,
+    #[msg("math overflow or bad scale")]
+    BadMath,
 }
 
 #[vrf]
@@ -445,6 +596,14 @@ pub struct DealCtx<'info> {
     pub seat2: Account<'info, Seat>,
     #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[3u8]], bump)]
     pub seat3: Account<'info, Seat>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price0: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price1: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price2: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price3: UncheckedAccount<'info>,
     /// CHECK: validated by the VRF program when the request is processed
     #[account(mut)]
     pub oracle_queue: UncheckedAccount<'info>,
@@ -463,4 +622,57 @@ pub struct DealCallbackCtx<'info> {
     pub seat2: Account<'info, Seat>,
     #[account(mut)]
     pub seat3: Account<'info, Seat>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price0: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price1: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price2: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price3: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct RingBell<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut)]
+    pub table: Account<'info, Table>,
+    #[account(mut, seeds = [SEAT_SEED, table.id.to_le_bytes().as_ref(), &[0u8]], bump)]
+    pub seat0: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, table.id.to_le_bytes().as_ref(), &[1u8]], bump)]
+    pub seat1: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, table.id.to_le_bytes().as_ref(), &[2u8]], bump)]
+    pub seat2: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, table.id.to_le_bytes().as_ref(), &[3u8]], bump)]
+    pub seat3: Account<'info, Seat>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price0: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price1: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price2: UncheckedAccount<'info>,
+    /// CHECK: pinned and owner-checked in prices::read_price
+    pub price3: UncheckedAccount<'info>,
+    /// CHECK: verified by the permission program
+    #[account(mut)]
+    pub permission0: UncheckedAccount<'info>,
+    /// CHECK: verified by the permission program
+    #[account(mut)]
+    pub permission1: UncheckedAccount<'info>,
+    /// CHECK: verified by the permission program
+    #[account(mut)]
+    pub permission2: UncheckedAccount<'info>,
+    /// CHECK: verified by the permission program
+    #[account(mut)]
+    pub permission3: UncheckedAccount<'info>,
+    /// CHECK: permission program
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: UncheckedAccount<'info>,
+    /// CHECK: verified by the magic program
+    #[account(mut, address = EPHEMERAL_VAULT_ID)]
+    pub ephemeral_vault: UncheckedAccount<'info>,
+    /// CHECK: magic program
+    #[account(address = MAGIC_PROGRAM_ID)]
+    pub magic_program: UncheckedAccount<'info>,
 }

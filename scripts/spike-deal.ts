@@ -13,6 +13,7 @@ import {
 } from "./lib/client";
 import { teeConnection } from "./lib/auth";
 import { createTable, delegateAll, initPermissions } from "./lib/setup";
+import { PRICES } from "./lib/prices";
 
 const ORACLE_QUEUE = "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc";
 
@@ -53,6 +54,10 @@ const dealSig = await teeProgram.methods
     seat1: seatAccounts[1],
     seat2: seatAccounts[2],
     seat3: seatAccounts[3],
+    price0: PRICES[0],
+    price1: PRICES[1],
+    price2: PRICES[2],
+    price3: PRICES[3],
     oracleQueue: ORACLE_QUEUE,
   })
   .rpc();

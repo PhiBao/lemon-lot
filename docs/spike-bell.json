@@ -1,0 +1,32 @@
+{
+  "table": "D28bZzHRGwWTfxu4vNaRSunwPSnWzDmVeaPDKZE9qTdo",
+  "tableId": "1797336670927",
+  "dealSig": "5mfgc9iSbWEP9BZU7dsP9PA9kbD44wQx5YXCiCCkLwiQsq8MM2v8weDjhWvAzRMaCesFejHLK27hvyvDqZ2MigUZ",
+  "ringSig": "2N1KN5KsbcxcGUZ4E7T744b5qHRAADCuJ1kUqsowKtSB37fSTnXTwwX6Q9oRaanN5CP6UYWfcF7KjBxFWetAV3KX",
+  "state": 3,
+  "winner": 0,
+  "scores": [
+    "600435",
+    "599762",
+    "499850",
+    "0"
+  ],
+  "prices": [
+    {
+      "price": "5579849065",
+      "exp": -8
+    },
+    {
+      "price": "17912",
+      "exp": -10
+    },
+    {
+      "price": "10409380",
+      "exp": -8
+    },
+    {
+      "price": "18501648",
+      "exp": -8
+    }
+  ]
+}
