@@ -4,6 +4,7 @@
 
 **Live app:** https://lemon-lot.vercel.app
 **Proof (every claim is a devnet transaction):** https://lemon-lot.vercel.app/proof
+**Repo:** https://github.com/PhiBao/lemon-lot
 **Program (devnet):** [`DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R`](https://explorer.solana.com/address/DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R?cluster=devnet)
 
 Built for **Solana Blitz v11 — Play the Market** (MagicBlock), December 2026.

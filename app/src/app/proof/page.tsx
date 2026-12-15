@@ -49,7 +49,7 @@ export default function ProofPage() {
         <Block title="PROGRAM">
           <Row k="PROGRAM ID" v={PROGRAM_ID.toBase58()} href={`https://explorer.solana.com/address/${PROGRAM_ID.toBase58()}?cluster=devnet`} />
           <Row k="NETWORK" v="Solana devnet · MagicBlock devnet-tee" />
-          <Row k="SOURCE" v="github.com/…/lemon-lot" href="https://github.com" />
+          <Row k="SOURCE" v="github.com/PhiBao/lemon-lot" href="https://github.com/PhiBao/lemon-lot" />
         </Block>
 
         <Block title="THE HANDS ARE PRIVATE">
@@ -68,15 +68,19 @@ export default function ProofPage() {
 
         <Block title="A ROUND THAT PAID OUT">
           <Row k="TABLE" v={ROUND.table} href={`https://explorer.solana.com/address/${ROUND.table}?cluster=devnet`} />
-          <Row k="BELL (PRICES + SCORES)" v={ROUND.ring} href={baseExplorerUrl(ROUND.ring)} />
-          <Row k="COMMIT + UNDELEGATE" v={ROUND.undelegate} href={baseExplorerUrl(ROUND.undelegate)} />
+          <Row k="BELL (PRICES + SCORES)" v={`${ROUND.ring.slice(0, 24)}… · ER TX`} />
+          <Row k="COMMIT + UNDELEGATE" v={`${ROUND.undelegate.slice(0, 24)}… · ER TX`} />
           <Row k="SETTLE (0.05 SOL TO THE WINNER)" v={ROUND.settle} href={baseExplorerUrl(ROUND.settle)} />
         </Block>
 
         <Block title="WHAT IS REAL">
           <li className="ml-4 list-disc text-[15px]">The deal is a MagicBlock VRF callback; the lots are written onchain.</li>
           <li className="ml-4 list-disc text-[15px]">Offers are real ER transactions signed by each seat&apos;s authority.</li>
-          <li className="ml-4 list-disc text-[15px]">The bell reads four Pyth Lazer feeds on the ER and stores the prices it used.</li>
+          <li className="ml-4 list-disc text-[15px]">
+            The bell reads four Pyth Lazer feeds on the ER and stores the prices it used. Bell and
+            undelegate transactions execute inside the TEE rollup, so they are not on the base
+            explorer; the base-layer settle transaction is.
+          </li>
           <li className="ml-4 list-disc text-[15px]">The pot is devnet SOL; a human winner is paid, a practice win returns to the pool.</li>
           <li className="ml-4 list-disc text-[15px]">Bots are labelled PRACTICE and act through the same instructions.</li>
         </Block>
