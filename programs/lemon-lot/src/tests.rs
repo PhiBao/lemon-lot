@@ -109,6 +109,28 @@ mod tests {
     }
 
     #[test]
+    fn swap_moves_exactly_the_named_lots() {
+        let mut a = empty_seat(0);
+        let mut b = empty_seat(1);
+        a.lots[1] = Lot { asset: 0, units: 11, true_units: 11 };
+        b.lots[2] = Lot { asset: 3, units: 22, true_units: 22 };
+        a.swap_lots(&mut b, 1, 2);
+        assert_eq!(a.lots[1].units, 22);
+        assert_eq!(b.lots[2].units, 11);
+        assert_eq!(a.lots[0].units, 0);
+    }
+
+    #[test]
+    fn offer_window_is_enforced() {
+        let offer = Offer { active: 1, to: 1, give: 0, want: 1, expiry: 100 };
+        assert!(offer_is_acceptable(&offer, 90, 200));
+        assert!(!offer_is_acceptable(&offer, 101, 200), "expired");
+        assert!(!offer_is_acceptable(&offer, 90, 90), "round over");
+        let cancelled = Offer { active: 0, ..offer };
+        assert!(!offer_is_acceptable(&cancelled, 90, 200), "cancelled");
+    }
+
+    #[test]
     fn assign_is_deterministic() {
         let mut a = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];
         let mut b = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];

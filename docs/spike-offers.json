@@ -1,0 +1,27 @@
+{
+  "table": "GHJRMJX7rkdi8hxyQdfNi7kQV1b5BctwUN1AZcFxPUNG",
+  "tableId": "1797336921505",
+  "makeSig": "75Q69ieEBTtU4QWgb3cTiDf5SPfRPAdhrKLWzSdnWcjzZYct5xmqbpchi67UyuzH2ZWNHHoi8M7hDNCfWbqhQ5W",
+  "acceptSig": "zYkgWXUpZTtNWssjKSYiFK7cx7Kg9kGaNnVgmQArnqbJM5ojqmGSceE8Dwu5uRAHrqVbFBTrEtzEC1c2FyTJtaS",
+  "before": {
+    "seat0": {
+      "asset": 1,
+      "units": "27915805929"
+    },
+    "seat1": {
+      "asset": 2,
+      "units": "4800763"
+    }
+  },
+  "after": {
+    "seat0": {
+      "asset": 2,
+      "units": "4800763"
+    },
+    "seat1": {
+      "asset": 1,
+      "units": "27915805929"
+    }
+  },
+  "swapped": true
+}

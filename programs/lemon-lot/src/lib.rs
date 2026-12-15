@@ -432,14 +432,99 @@ pub mod lemon_lot {
         table.state = STATE_SETTLED;
         table.state_changed_at = clock.unix_timestamp;
         msg!(
-            "bell rung: winner seat {} score {} prices {}/{}/{}/{}",
+            "bell rung: winner seat {} score {}",
             winner,
-            scores[winner as usize],
-            prices[0].price,
-            prices[1].price,
-            prices[2].price,
-            prices[3].price
+            scores[winner as usize]
         );
+        Ok(())
+    }
+
+    /// Seat `from` offers its lot `give` for seat `to`'s lot `want`.
+    pub fn make_offer(
+        ctx: Context<MakeOffer>,
+        _id: u64,
+        from: u8,
+        to: u8,
+        give: u8,
+        want: u8,
+    ) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        require!(ctx.accounts.payer.key() == ctx.accounts.from_seat.authority, LemonLotError::NotSeatAuthority);
+        {
+            let table = &ctx.accounts.table;
+            require!(table.state == STATE_LIVE, LemonLotError::NotLive);
+            require!(now < table.deadline, LemonLotError::TooEarly);
+        }
+        require!(from < SEATS as u8, LemonLotError::BadSeat);
+        require!(to < SEATS as u8, LemonLotError::BadSeat);
+        require!(from != to, LemonLotError::BadSeat);
+        require!(give < LOTS as u8, LemonLotError::BadLot);
+        require!(want < LOTS as u8, LemonLotError::BadLot);
+
+        let table = &mut ctx.accounts.table;
+        table.offers[from as usize] = Offer {
+            active: 1,
+            to,
+            give,
+            want,
+            expiry: now + OFFER_TTL_SECS,
+        };
+        msg!("seat {} offered lot {} for seat {} lot {}", from, give, to, want);
+        Ok(())
+    }
+
+    /// Seat `from` withdraws its open offer.
+    pub fn cancel_offer(ctx: Context<MakeOffer>, _id: u64, from: u8) -> Result<()> {
+        require!(ctx.accounts.payer.key() == ctx.accounts.from_seat.authority, LemonLotError::NotSeatAuthority);
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_LIVE, LemonLotError::NotLive);
+        table.offers[from as usize] = Offer::default();
+        Ok(())
+    }
+
+    /// Seat `to` accepts seat `from`'s offer: the lots swap immediately.
+    pub fn accept_offer(ctx: Context<AcceptOffer>, _id: u64, from: u8) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_LIVE, LemonLotError::NotLive);
+        require!(from < SEATS as u8, LemonLotError::BadSeat);
+        let offer = table.offers[from as usize];
+        let to = offer.to as usize;
+        require!(to < SEATS, LemonLotError::BadSeat);
+        require!(to as u8 != from, LemonLotError::BadSeat);
+        require!(
+            ctx.accounts.payer.key() == table.seats[to],
+            LemonLotError::NotSeatAuthority
+        );
+        require!(
+            offer_is_acceptable(&offer, now, table.deadline),
+            LemonLotError::OfferExpired
+        );
+        let give = offer.give as usize;
+        let want = offer.want as usize;
+
+        // The offerer's lot is `give`, the acceptor's lot is `want`.
+        let from_usize = from as usize;
+        let (lo, hi) = if from_usize < to {
+            (from_usize, to)
+        } else {
+            (to, from_usize)
+        };
+        let lo_lot = if from_usize == lo { give } else { want };
+        let hi_lot = if from_usize == hi { give } else { want };
+
+        match (lo, hi) {
+            (0, 1) => ctx.accounts.seat0.swap_lots(&mut ctx.accounts.seat1, lo_lot, hi_lot),
+            (0, 2) => ctx.accounts.seat0.swap_lots(&mut ctx.accounts.seat2, lo_lot, hi_lot),
+            (0, 3) => ctx.accounts.seat0.swap_lots(&mut ctx.accounts.seat3, lo_lot, hi_lot),
+            (1, 2) => ctx.accounts.seat1.swap_lots(&mut ctx.accounts.seat2, lo_lot, hi_lot),
+            (1, 3) => ctx.accounts.seat1.swap_lots(&mut ctx.accounts.seat3, lo_lot, hi_lot),
+            (2, 3) => ctx.accounts.seat2.swap_lots(&mut ctx.accounts.seat3, lo_lot, hi_lot),
+            _ => return err!(LemonLotError::BadSeat),
+        }
+
+        table.offers[from as usize] = Offer::default();
+        msg!("offer accepted: seats {} and {} swapped lots", from, to);
         Ok(())
     }
 }
@@ -578,6 +663,14 @@ pub enum LemonLotError {
     StalePrice,
     #[msg("math overflow or bad scale")]
     BadMath,
+    #[msg("signer is not the seat authority")]
+    NotSeatAuthority,
+    #[msg("bad seat index")]
+    BadSeat,
+    #[msg("bad lot index")]
+    BadLot,
+    #[msg("offer is no longer acceptable")]
+    OfferExpired,
 }
 
 #[vrf]
@@ -675,4 +768,32 @@ pub struct RingBell<'info> {
     /// CHECK: magic program
     #[account(address = MAGIC_PROGRAM_ID)]
     pub magic_program: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+#[instruction(_id: u64, from: u8)]
+pub struct MakeOffer<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TABLE_SEED, _id.to_le_bytes().as_ref()], bump)]
+    pub table: Account<'info, Table>,
+    #[account(mut, seeds = [SEAT_SEED, _id.to_le_bytes().as_ref(), &[from]], bump)]
+    pub from_seat: Account<'info, Seat>,
+}
+
+#[derive(Accounts)]
+#[instruction(_id: u64, from: u8)]
+pub struct AcceptOffer<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TABLE_SEED, _id.to_le_bytes().as_ref()], bump)]
+    pub table: Account<'info, Table>,
+    #[account(mut, seeds = [SEAT_SEED, _id.to_le_bytes().as_ref(), &[0u8]], bump)]
+    pub seat0: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, _id.to_le_bytes().as_ref(), &[1u8]], bump)]
+    pub seat1: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, _id.to_le_bytes().as_ref(), &[2u8]], bump)]
+    pub seat2: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, _id.to_le_bytes().as_ref(), &[3u8]], bump)]
+    pub seat3: Account<'info, Seat>,
 }

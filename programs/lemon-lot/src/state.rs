@@ -111,6 +111,17 @@ pub struct Seat {
 
 impl Seat {
     pub const LEN: usize = 8 + 8 + 1 + 32 + 1 + 17 * LOTS + 1;
+
+    /// Swap one lot with another seat. Both seats must be mutable accounts of
+    /// the same live table; the caller has already checked the offer.
+    pub fn swap_lots(&mut self, other: &mut Seat, mine: usize, theirs: usize) {
+        core::mem::swap(&mut self.lots[mine], &mut other.lots[theirs]);
+    }
+}
+
+/// An offer is live while it is active, inside the round, and not expired.
+pub fn offer_is_acceptable(offer: &Offer, now: i64, deadline: i64) -> bool {
+    offer.active == 1 && now < deadline && now <= offer.expiry
 }
 
 pub struct AssetDef {
