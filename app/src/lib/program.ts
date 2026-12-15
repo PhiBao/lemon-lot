@@ -134,8 +134,13 @@ export function microToUsd(micro: BN): number {
 
 export function unitsToAmount(units: BN, assetIndex: number): string {
   const decimals = ASSETS[assetIndex].decimals;
-  const n = units.div(new BN(10).pow(new BN(decimals - 3))).toNumber() / 1000;
-  return n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+  const value = Number(units.toString()) / 10 ** decimals;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 10_000) return `${(value / 1_000).toFixed(1)}K`;
+  if (value >= 100) return value.toFixed(0);
+  if (value >= 1) return value.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
+  if (value >= 0.001) return value.toFixed(4);
+  return value.toFixed(6);
 }
 
 export const shortKey = (k: PublicKey) =>

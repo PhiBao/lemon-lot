@@ -66,6 +66,22 @@ export type Round = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Devnet RPCs drop blockhashes; retry a transaction a few times. */
+async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      last = e;
+      const msg = String((e as Error)?.message ?? e);
+      if (/already in use|already been processed|0x0/i.test(msg)) throw e;
+      await sleep(1200 + i * 800);
+    }
+  }
+  throw last;
+}
+
 async function waitFor<T>(
   fn: () => Promise<T | null>,
   timeoutMs: number,
@@ -90,7 +106,7 @@ export async function ensureFunded(
   connection: Connection,
 ): Promise<string | null> {
   const balance = await connection.getBalance(burner.publicKey);
-  if (balance >= 0.01 * LAMPORTS_PER_SOL) return null;
+  if (balance >= 0.03 * LAMPORTS_PER_SOL) return null;
   const res = await fetch("/api/faucet", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -148,10 +164,12 @@ export async function startRound(
   for (let type = 0; type < 5; type++) {
     const pda = type === 0 ? table : seats[type - 1];
     delegateSigs.push(
-      await program.methods
-        .delegateAccount(id, type)
-        .accounts({ pda, payer: burner.publicKey, validator: ER_VALIDATOR })
-        .rpc(),
+      await withRetry(() =>
+        program.methods
+          .delegateAccount(id, type)
+          .accounts({ pda, payer: burner.publicKey, validator: ER_VALIDATOR })
+          .rpc(),
+      ),
     );
   }
 
@@ -161,23 +179,25 @@ export async function startRound(
     const pda = type === 0 ? table : seats[type - 1];
     const members =
       type === 0 ? null : [{ flags: 1 | 2, pubkey: authorities[type - 1] }];
-    await teeProgram.methods
-      .initPermission(id, type, members)
-      .accounts({
-        permissionedAccount: pda,
-        permission: permissionPdaFromAccount(pda),
-        authority: burner.publicKey,
-        permissionProgram: PERMISSION_PROGRAM,
-        ephemeralVault: EPHEMERAL_VAULT,
-        magicProgram: MAGIC_PROGRAM,
-      })
-      .rpc();
+    await withRetry(() =>
+      teeProgram.methods
+        .initPermission(id, type, members)
+        .accounts({
+          permissionedAccount: pda,
+          permission: permissionPdaFromAccount(pda),
+          authority: burner.publicKey,
+          permissionProgram: PERMISSION_PROGRAM,
+          ephemeralVault: EPHEMERAL_VAULT,
+          magicProgram: MAGIC_PROGRAM,
+        })
+        .rpc(),
+    );
   }
   step("delegate", "PRIVATE SEATS", "done", { sig: delegateSigs[0] });
 
   step("deal", "DEAL", "run");
   const seed = Array.from(crypto.getRandomValues(new Uint8Array(32)));
-  const dealSig = await teeProgram.methods
+  const dealSig = await withRetry(() => teeProgram.methods
     .deal(id, seed)
     .accounts({
       payer: burner.publicKey,
@@ -192,7 +212,7 @@ export async function startRound(
       price3: PRICE_FEEDS[3],
       oracleQueue: ORACLE_QUEUE,
     })
-    .rpc();
+    .rpc());
   step("deal", "DEAL", "done", { sig: dealSig });
 
   // fund the bots a hair so they can pay their own (zero) ER fees
@@ -250,9 +270,7 @@ export async function finishRound(
   if (Date.now() < deadlineMs) await sleep(deadlineMs - Date.now() + 800);
 
   const permissions = round.seats.map((s) => permissionPdaFromAccount(s));
-  sigs.bell = await teeProgram.methods
-    .ringBell()
-    .accounts({
+  const ringAccounts = {
       payer: round.burner.publicKey,
       table: round.table,
       seat0: round.seats[0],
@@ -270,8 +288,21 @@ export async function finishRound(
       permissionProgram: PERMISSION_PROGRAM,
       ephemeralVault: EPHEMERAL_VAULT,
       magicProgram: MAGIC_PROGRAM,
-    })
-    .rpc();
+    };
+  // The TEE clock can lag wall time by a second or two: retry until it agrees.
+  for (let attempt = 0; attempt < 25; attempt++) {
+    try {
+      sigs.bell = await teeProgram.methods.ringBell().accounts(ringAccounts).rpc();
+      break;
+    } catch (e) {
+      const anyE = e as { message?: string; logs?: string[]; error?: { errorMessage?: string } };
+      const msg = `${anyE?.message ?? ""} ${anyE?.error?.errorMessage ?? ""} ${(anyE?.logs ?? []).join(" ")} ${String(e)}`;
+      if (/not live|not settled|already/i.test(msg)) throw e;
+      // anything else at the bell is almost always clock skew; retry
+      await sleep(1000);
+    }
+  }
+  if (!sigs.bell) throw new Error("the bell would not ring");
   step("bell", "BELL", "done", { sig: sigs.bell });
 
   step("undelegate", "REVEAL", "run");
