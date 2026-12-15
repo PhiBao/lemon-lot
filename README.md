@@ -2,30 +2,130 @@
 
 **A 90-second used-car lot for crypto.** Everyone is secretly collecting one coin, one of your four lots is a dud, and you trade your lemon away before the bell.
 
+**Live app:** https://lemon-lot.vercel.app
+**Proof (every claim is a devnet transaction):** https://lemon-lot.vercel.app/proof
+**Program (devnet):** [`DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R`](https://explorer.solana.com/address/DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R?cluster=devnet)
+
 Built for **Solana Blitz v11 — Play the Market** (MagicBlock), December 2026.
 
-- Program (devnet): `DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R`
-- App: _deployed at T24_
-- Status: in build.
+## Try it in 60 seconds
 
-> Full README (product, architecture, proof, running) lands at T21 per `AGENTS.md` §12.
+1. Open https://lemon-lot.vercel.app — no wallet, no install. A burner key is created in your browser and the house faucet sends it devnet SOL.
+2. Press **SIT DOWN**. In ~15 seconds you get four lots, a secret collection target, and one lot stamped **AS-IS** that only you can see.
+3. Trade with the three practice seats for 90 seconds, then watch the bell reveal every hand and pay the winner **0.05 devnet SOL**.
 
-## Repository layout
+The pot is real devnet SOL. The hands are private because the seats are private accounts on MagicBlock's TEE rollup — not because a server hides them.
+
+## What it is
+
+- **Who it is for:** crypto-native players who already trade, rip packs or play poker with friends — and who are tired of games where the house takes the edge.
+- **The problem:** the social money games people have are extractive (gacha, packs, crash) or solitary (perps). There is no skill game where the fun is outsmarting other people over things you actually own, with information only you can see.
+- **The value:** a 90-second negotiation where every hand hides one defect, every offer is public, and the market — real Pyth prices — decides what the hands are worth at the bell.
+- **Why now:** this game cannot exist on a transparent chain. Every hand would be readable from account data. MagicBlock's Private Ephemeral Rollup makes hidden hands playable with real settlement for the first time; zero-fee ER makes hundreds of instant offers viable; VRF makes the deal fair.
+
+### The rules, in three lines
+
+1. You are secretly collecting one coin. Nobody knows which.
+2. One of your four lots is a dud: it holds a fifth of its face value. Only you can see the stamp.
+3. Swap lots with the other seats before the bell. At the bell every lot is revealed, valued at live prices, and the best set takes the pot.
+
+## User experience
+
+- **First action:** one click. No wallet connect, no signature prompts, no SOL required from the player.
+- **Activation moment:** the deal — four cards flip, your target stamps in, and one card gets a red **AS-IS** stamp nobody else can see.
+- **Primary workflow:** pick one of your lots → pick one of theirs → offer the swap. Offers are public (the table sees the negotiation); hands stay private. Incoming offers can be taken or refused.
+- **Differentiation:** the opponent is not a chart. It is another person with a secret, and the price you agree on is the game.
+- **Retention loop (post-hackathon):** rematches, daily featured tables, seasons, and collectible final hands.
+
+## Innovation
+
+What becomes possible that was not before:
+
+- **Hidden hands with real settlement.** On Solana L1, a hidden hand is readable storage. On MagicBlock's Private ER, each seat is an account with a member list of one. The program can still score it; nobody else can read it.
+- **Free, instant negotiation.** Hundreds of offers per round would be fee-bound and block-bound on L1. On the ER they are free and land in ~10 ms.
+- **Provable fairness and live valuation.** The deal is a VRF callback; the bell reads four Pyth Lazer feeds inside the rollup and stores the prices it used.
+
+This is not a wrapper: remove the private rollup and the game is not a worse game, it is not a game.
+
+## Hackathon relevance
+
+- **Event:** Solana Blitz v11 "Play the Market" — Entertainment Finance. No partner prizes or category tracks exist; the submission targets the overall placings and Wizardio's Choice.
+- **Rubric mapping** (the event judges "creativity, technical depth, and how compellingly they showcase what's possible on Solana"):
+  - *Creativity:* a market for lemons as a 90-second party game — not a prediction contest, not a pack rip, not an auction.
+  - *Technical depth:* Private ER + access control, VRF deal, Pyth Lazer reads, permission flips at the reveal, program-owned pot accounting, permissionless settlement. Each primitive does a necessary job.
+  - *Showcase:* one click to a live round; the reveal is the moment; the proof page is the receipt.
+- **Sponsor integration map:** MagicBlock only (no other partners exist for this event).
+  - Private ER + permissions — `programs/lemon-lot/src/lib.rs` (`init_permission`, `ring_bell`), `app/src/lib/lifecycle.ts`
+  - VRF — `deal` / `deal_callback` in `programs/lemon-lot/src/lib.rs`
+  - Pyth Lazer price feeds — `programs/lemon-lot/src/prices.rs`
+  - Delegation / commit+undelegate — `delegate_account`, `undelegate_table`
+  - Onchain evidence — https://lemon-lot.vercel.app/proof
+
+## Provenance
+
+- **Built during the hackathon window** (15–22 December 2026). The repository was created on 15 December; every commit is part of the build.
+- **AI assistance:** built with an AI coding agent under a written plan (`~/common/discovery/solana-blitz-v11/build/`), using MagicBlock's public documentation and the official `rock-paper-scissors` example as a reference for the permission pattern. No prior project code was reused.
+- **Libraries:** Anchor, `ephemeral-rollups-sdk`, `@solana/web3.js`, `@coral-xyz/anchor`, Next.js, Tailwind. No starter template beyond `create-next-app`.
+
+## Architecture
 
 ```
-programs/lemon-lot   Anchor program (Rust)
-app                  Next.js client
-scripts              build, deploy, spike and verification scripts
-docs                 diagrams and recorded evidence
+Browser (burner key + 3 practice bots)
+  ├─ base RPC  ──► Solana devnet: Pool PDA, Table PDA + pot, Player PDA
+  └─ TEE RPC   ──► Private ER: Table (public), 4 Seats (private), VRF, Pyth feeds
 ```
 
-## Build
+- **No backend.** All state is onchain; the burner removes wallet friction; bots are client-side keypairs. One serverless route (`/api/faucet`) exists because a devnet key must stay secret and rate-limited.
+- **The pot lives on the base layer** in the Table PDA and is never delegated. Only game state is delegated. Settlement happens after `commit_and_undelegate`.
+- **Public vs private:** the table (faces, offers, deadline) is public; each seat (lots, true units, target) is private to its authority; the bell flips every seat public to reveal.
+- **Fair valuation:** lots are sized at deal time so each is worth ~$0.50 at the live price; the bell re-reads prices and scores each seat's target lots.
+- **Failure handling:** every setup step retries; the bell is retried against clock skew; `ring_bell`, `undelegate_table` and `settle` are permissionless and idempotent, so an abandoned round can always be finished.
 
-The devnet cluster runs Agave 4.5.0, which requires SBPF v3. The Anchor CLI's bundled
-platform-tools (v1.52) cannot emit v3, so the program is built with the standalone
-`cargo-build-sbf` 4.5.0 (platform-tools v1.57) and deployed with the Agave 4.5.0 CLI.
+Diagrams: [`docs/architecture.svg`](docs/architecture.svg) · [`docs/round-sequence.svg`](docs/round-sequence.svg)
+
+## Running
+
+Prerequisites: Node 22+, pnpm, Rust 1.89+, Agave CLI 4.5.0, `cargo-build-sbf` 4.5.0 (platform-tools v1.57), Anchor CLI 1.0.2 for the IDL.
 
 ```bash
-./scripts/build.sh     # cargo-build-sbf --arch v3 + IDL
-./scripts/deploy.sh    # solana program deploy to devnet
+# program
+./scripts/build.sh          # cargo-build-sbf --arch v3 + anchor idl build
+./scripts/deploy.sh         # solana program deploy to devnet
+pnpm tsx scripts/init-pool.ts   # create + fund the pot pool
+
+# app
+cd app
+pnpm install
+cp .env.example .env.local  # fill PROGRAM_ID + FAUCET_SECRET
+pnpm dev                    # http://localhost:3000
 ```
+
+Environment variables are documented in `.env.example` and `app/.env.example`. No secrets are committed.
+
+Devnet is Agave 4.5.0 and accepts only SBPF v3; the Anchor-bundled platform-tools v1.52 cannot emit it, which is why the build goes through `cargo-build-sbf 4.5.0 --arch v3`.
+
+## Verification — what is real
+
+| Claim | Status |
+|---|---|
+| Private hands | **Real.** Private ER accounts with a one-member permission; recorded check: owner reads 119 bytes, a non-member read returns nothing (`docs/spike-privacy.txt`). |
+| Fair deal | **Real.** MagicBlock VRF request + callback (`scripts/spike-deal.ts`). |
+| Live prices | **Real.** Four Pyth Lazer feeds read on the ER at the bell and stored onchain. |
+| Settlement | **Real.** 0.05 devnet SOL paid to the winner's burner (`docs/spike-settle.json`). |
+| Practice bots | **Real actors**, labelled PRACTICE, client-side keys, never read another seat. |
+| Money | **Devnet only.** No mainnet, no real funds. |
+| Pool | **House-funded** on devnet (2.5 SOL, 60 tables); a bot win returns the pot to the pool. |
+
+## Security and reliability
+
+See [`docs/security.md`](docs/security.md). Summary: every instruction checks its seat authority; offers expire in 15 s and cannot be replayed; the pot is paid once by state machine; oracle accounts are pinned, owner-checked and freshness-checked; the faucet key is server-only, capped per address and per IP; the deploy wallet never touches the app.
+
+Known trust assumption: the TEE operator can read private hands while executing. Privacy is against other players and the RPC, not against the operator.
+
+## Limitations and roadmap
+
+- Devnet only; the pool is a finite house budget, not a business model.
+- No accounts, profiles, seasons or leaderboards yet.
+- Burner key lives in browser storage; clearing it loses the winnings held there.
+- Bots are a simple policy, not a benchmark.
+- Next: paid tables with a rake, sponsored pots, seasons, collectible final hands, and a mainnet deployment with a funded-table allowlist.

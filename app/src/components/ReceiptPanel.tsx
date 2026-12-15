@@ -5,6 +5,7 @@ import { ASSETS, POT_SOL, SEATS } from "@/lib/config";
 import type { Seat, Table } from "@/lib/program";
 import { microToUsd } from "@/lib/program";
 import { baseExplorerUrl } from "@/lib/er";
+import { ShareButton } from "./ShareButton";
 
 type Props = {
   table: Table;
@@ -50,6 +51,7 @@ export function ReceiptPanel({ table, seat, receipt, onAgain }: Props) {
         <button className="btn" onClick={onAgain}>
           Play again
         </button>
+        <ShareButton table={table} seat={seat} winner={winner} />
         <a className="btn btn-outline" href="/proof">
           Proof
         </a>

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
+  <rect width="1200" height="720" fill="#F2ECDF"/>
+  <text x="40" y="56" font-family="Anton, Impact, sans-serif" font-size="34" fill="#12100E">LEMON LOT — ARCHITECTURE</text>
+  <text x="40" y="82" font-family="monospace" font-size="13" fill="#6B6558">WHAT IS PUBLIC, WHAT IS PRIVATE, AND WHERE THE POT LIVES</text>
+
+  <!-- Browser -->
+  <rect x="40" y="120" width="300" height="420" fill="#E7DFCC" stroke="#12100E" stroke-width="2"/>
+  <text x="60" y="150" font-family="monospace" font-size="13" fill="#12100E" letter-spacing="1">BROWSER</text>
+  <rect x="60" y="170" width="260" height="90" fill="#F2ECDF" stroke="#12100E"/>
+  <text x="72" y="196" font-family="monospace" font-size="12" fill="#12100E">burner keypair</text>
+  <text x="72" y="214" font-family="monospace" font-size="12" fill="#6B6558">localStorage, no wallet</text>
+  <text x="72" y="238" font-family="monospace" font-size="12" fill="#12100E">3 practice bots</text>
+  <rect x="60" y="280" width="260" height="90" fill="#F2ECDF" stroke="#12100E"/>
+  <text x="72" y="306" font-family="monospace" font-size="12" fill="#12100E">anchor client</text>
+  <text x="72" y="324" font-family="monospace" font-size="12" fill="#6B6558">base RPC + TEE RPC</text>
+  <text x="72" y="348" font-family="monospace" font-size="12" fill="#6B6558">auth token per identity</text>
+  <rect x="60" y="390" width="260" height="120" fill="#E3F04A" stroke="#12100E"/>
+  <text x="72" y="416" font-family="monospace" font-size="12" fill="#12100E">sees only:</text>
+  <text x="72" y="438" font-family="monospace" font-size="12" fill="#12100E">· public table</text>
+  <text x="72" y="456" font-family="monospace" font-size="12" fill="#12100E">· its own private seat</text>
+  <text x="72" y="474" font-family="monospace" font-size="12" fill="#12100E">· live prices</text>
+
+  <!-- Devnet -->
+  <rect x="420" y="120" width="330" height="420" fill="#F2ECDF" stroke="#12100E" stroke-width="2"/>
+  <text x="440" y="150" font-family="monospace" font-size="13" fill="#12100E" letter-spacing="1">SOLANA DEVNET</text>
+  <rect x="440" y="170" width="290" height="80" fill="#E7DFCC" stroke="#12100E"/>
+  <text x="452" y="196" font-family="monospace" font-size="12" fill="#12100E">Pool PDA</text>
+  <text x="452" y="216" font-family="monospace" font-size="12" fill="#6B6558">funds the 0.05 SOL pot</text>
+  <rect x="440" y="270" width="290" height="110" fill="#E7DFCC" stroke="#12100E"/>
+  <text x="452" y="296" font-family="monospace" font-size="12" fill="#12100E">Table PDA + vault</text>
+  <text x="452" y="316" font-family="monospace" font-size="12" fill="#6B6558">pot lives here, never delegated</text>
+  <text x="452" y="336" font-family="monospace" font-size="12" fill="#6B6558">holds the final reveal</text>
+  <rect x="440" y="400" width="290" height="70" fill="#E7DFCC" stroke="#12100E"/>
+  <text x="452" y="426" font-family="monospace" font-size="12" fill="#12100E">Player PDA</text>
+  <text x="452" y="446" font-family="monospace" font-size="12" fill="#6B6558">table cooldown per creator</text>
+
+  <!-- TEE ER -->
+  <rect x="830" y="120" width="330" height="420" fill="#26251F" stroke="#12100E" stroke-width="2"/>
+  <text x="850" y="150" font-family="monospace" font-size="13" fill="#F2ECDF" letter-spacing="1">TEE EPHEMERAL ROLLUP</text>
+  <rect x="850" y="170" width="290" height="70" fill="#F2ECDF" stroke="#12100E"/>
+  <text x="862" y="196" font-family="monospace" font-size="12" fill="#12100E">Table · public</text>
+  <text x="862" y="216" font-family="monospace" font-size="12" fill="#6B6558">faces, offers, deadline</text>
+  <rect x="850" y="255" width="290" height="100" fill="#C8321F" stroke="#12100E"/>
+  <text x="862" y="281" font-family="monospace" font-size="12" fill="#F2ECDF">4 seats · PRIVATE</text>
+  <text x="862" y="301" font-family="monospace" font-size="12" fill="#F2ECDF">lots + true units + corner</text>
+  <text x="862" y="321" font-family="monospace" font-size="12" fill="#F2ECDF">readable only by the owner</text>
+  <text x="862" y="341" font-family="monospace" font-size="12" fill="#F2ECDF">revealed at the bell</text>
+  <rect x="850" y="370" width="140" height="70" fill="#F2ECDF" stroke="#12100E"/>
+  <text x="862" y="396" font-family="monospace" font-size="12" fill="#12100E">VRF</text>
+  <text x="862" y="416" font-family="monospace" font-size="11" fill="#6B6558">deal + corners</text>
+  <rect x="1000" y="370" width="140" height="70" fill="#F2ECDF" stroke="#12100E"/>
+  <text x="1012" y="396" font-family="monospace" font-size="12" fill="#12100E">Pyth Lazer</text>
+  <text x="1012" y="416" font-family="monospace" font-size="11" fill="#6B6558">4 feeds</text>
+
+  <!-- arrows -->
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L0,6 L9,3 z" fill="#12100E"/>
+    </marker>
+  </defs>
+  <line x1="340" y1="220" x2="420" y2="220" stroke="#12100E" stroke-width="2" marker-end="url(#a)"/>
+  <text x="350" y="210" font-family="monospace" font-size="10" fill="#6B6558">create</text>
+  <line x1="750" y1="240" x2="830" y2="200" stroke="#12100E" stroke-width="2" marker-end="url(#a)"/>
+  <text x="758" y="230" font-family="monospace" font-size="10" fill="#6B6558">delegate</text>
+  <line x1="830" y1="330" x2="750" y2="330" stroke="#12100E" stroke-width="2" marker-end="url(#a)"/>
+  <text x="762" y="322" font-family="monospace" font-size="10" fill="#6B6558">commit</text>
+  <line x1="340" y1="430" x2="850" y2="300" stroke="#12100E" stroke-width="1" stroke-dasharray="4 3" marker-end="url(#a)"/>
+  <text x="470" y="392" font-family="monospace" font-size="10" fill="#6B6558">offers over the auth-token RPC</text>
+  <line x1="750" y1="480" x2="340" y2="480" stroke="#2F6B4F" stroke-width="2" marker-end="url(#a)"/>
+  <text x="470" y="472" font-family="monospace" font-size="10" fill="#2F6B4F">settle: 0.05 SOL to the winner</text>
+
+  <text x="40" y="600" font-family="monospace" font-size="12" fill="#6B6558">The pot never leaves the base layer until the bell has rung and the state is back.</text>
+  <text x="40" y="622" font-family="monospace" font-size="12" fill="#6B6558">Private seats are TEE accounts with a member list of one: the seat's own authority.</text>
+  <text x="40" y="644" font-family="monospace" font-size="12" fill="#6B6558">The TEE operator can read them while executing; other players and the RPC cannot.</text>
+
+  <g transform="translate(980 640) rotate(-6)">
+    <rect x="0" y="0" width="150" height="46" fill="none" stroke="#C8321F" stroke-width="4"/>
+    <text x="75" y="32" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="28" fill="#C8321F">AS-IS</text>
+  </g>
+</svg>
