@@ -12,6 +12,7 @@ import { STATE_PANELS, type Phase } from "@/components/StatePanel";
 import { PriceTicker } from "@/components/PriceTicker";
 import { ReceiptPanel } from "@/components/ReceiptPanel";
 import { SampleHand } from "@/components/SampleHand";
+import { botTick } from "@/lib/bots";
 
 const STEP_LABELS: [StepKey, string][] = [
   ["fund", "FUND"],
@@ -32,6 +33,8 @@ export default function Home() {
   const [now, setNow] = useState(() => Date.now());
   const [receipt, setReceipt] = useState<{ winner: number; sigs: Record<string, string> } | null>(null);
   const lastOffers = useRef<string>("");
+  const tableRef = useRef<Table | null>(null);
+  tableRef.current = table;
   const finishing = useRef(false);
 
   const onStep = useCallback((s: Step) => {
@@ -97,6 +100,28 @@ export default function Home() {
     };
     poll();
     const timer = setInterval(poll, 1000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [phase, round]);
+
+  // practice bots act on the table
+  useEffect(() => {
+    if (phase !== "live" || !round) return;
+    let alive = true;
+    const tick = async () => {
+      const current = tableRef.current;
+      if (!current || current.state !== 2) return;
+      const seatIdx = [1, 2, 3][Math.floor(Math.random() * 3)];
+      try {
+        const note = await botTick(round, current, seatIdx);
+        if (alive && note) setEvents((e) => [note, ...e].slice(0, 4));
+      } catch (e) {
+        if (alive) setEvents((ev) => [`BOT ${seatIdx + 1} ERR ${String((e as Error)?.message ?? e).slice(0, 90)}`, ...ev].slice(0, 4));
+      }
+    };
+    const timer = setInterval(tick, 1400);
     return () => {
       alive = false;
       clearInterval(timer);

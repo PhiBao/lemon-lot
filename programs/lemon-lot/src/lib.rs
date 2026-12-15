@@ -524,6 +524,29 @@ pub mod lemon_lot {
             _ => return err!(LemonLotError::BadSeat),
         }
 
+        // The public faces must follow the swap, or the table lies about what
+        // is on offer. The true units stay private in the seat accounts.
+        let seat_from = match from as usize {
+            0 => &ctx.accounts.seat0,
+            1 => &ctx.accounts.seat1,
+            2 => &ctx.accounts.seat2,
+            _ => &ctx.accounts.seat3,
+        };
+        let seat_to = match to {
+            0 => &ctx.accounts.seat0,
+            1 => &ctx.accounts.seat1,
+            2 => &ctx.accounts.seat2,
+            _ => &ctx.accounts.seat3,
+        };
+        table.faces[from as usize][give] = Face {
+            asset: seat_from.lots[give].asset,
+            units: seat_from.lots[give].units,
+        };
+        table.faces[to][want] = Face {
+            asset: seat_to.lots[want].asset,
+            units: seat_to.lots[want].units,
+        };
+
         table.offers[from as usize] = Offer::default();
         msg!("offer accepted: seats {} and {} swapped lots", from, to);
         Ok(())
