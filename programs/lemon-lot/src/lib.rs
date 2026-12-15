@@ -1,20 +1,226 @@
 use anchor_lang::prelude::*;
+use anchor_lang::system_program::{transfer, Transfer};
+use ephemeral_rollups_sdk::access_control::structs::EphemeralPermission;
 
 declare_id!("DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R");
+
+pub mod state;
+pub use state::*;
 
 #[program]
 pub mod lemon_lot {
     use super::*;
 
-    /// Smoke test instruction. Replaced in T04 by the real pool/table instructions.
-    pub fn ping(ctx: Context<Ping>) -> Result<()> {
-        msg!("lemon lot pong from {}", ctx.accounts.payer.key());
+    /// Create the pot pool. One per deployment.
+    pub fn initialize_pool(
+        ctx: Context<InitializePool>,
+        pot_lamports: u64,
+        max_tables: u16,
+    ) -> Result<()> {
+        let pool = &mut ctx.accounts.pool;
+        pool.authority = ctx.accounts.authority.key();
+        pool.pot_lamports = pot_lamports;
+        pool.max_tables = max_tables;
+        pool.tables_created = 0;
+        pool.bump = ctx.bumps.pool;
+        msg!("pool ready: pot {} max_tables {}", pot_lamports, max_tables);
+        Ok(())
+    }
+
+    /// Anyone may top the pot pool up.
+    pub fn fund_pool(ctx: Context<FundPool>, amount: u64) -> Result<()> {
+        transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                Transfer {
+                    from: ctx.accounts.funder.to_account_info(),
+                    to: ctx.accounts.pool.to_account_info(),
+                },
+            ),
+            amount,
+        )?;
+        msg!("pool funded with {}", amount);
+        Ok(())
+    }
+
+    /// Create a table: four seats, a pot seeded from the pool, permission rent
+    /// pre-funded for the ephemeral permissions created after delegation.
+    pub fn create_table(
+        ctx: Context<CreateTable>,
+        id: u64,
+        seats: [Pubkey; SEATS],
+        is_human: [u8; SEATS],
+    ) -> Result<()> {
+        let clock = Clock::get()?;
+
+        // One table per authority every TABLE_COOLDOWN_SECS.
+        {
+            let player = &mut ctx.accounts.player;
+            if player.last_table_ts != 0 {
+                require!(
+                    clock.unix_timestamp - player.last_table_ts >= TABLE_COOLDOWN_SECS,
+                    LemonLotError::Cooldown
+                );
+            }
+            player.last_table_ts = clock.unix_timestamp;
+        }
+
+        let pool_info = ctx.accounts.pool.to_account_info();
+        let table_info = ctx.accounts.table.to_account_info();
+        let pot = ctx.accounts.pool.pot_lamports;
+        let pool_bump = ctx.accounts.pool.bump;
+        require!(
+            ctx.accounts.pool.tables_created < ctx.accounts.pool.max_tables,
+            LemonLotError::PoolExhausted
+        );
+        require!(pool_info.lamports() >= pot, LemonLotError::PoolEmpty);
+
+        // Rent for the table's ephemeral permission (0 members) and each seat's
+        // (1 member), following the rock-paper-scissors pattern: the delegated
+        // PDA pays for and signs its own permission.
+        let permission_rent = |members: usize| {
+            ephemeral_rollups_sdk::ephemeral_accounts::rent(EphemeralPermission::size_of(members) as u32)
+        };
+        transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                Transfer {
+                    from: ctx.accounts.creator.to_account_info(),
+                    to: table_info.clone(),
+                },
+            ),
+            permission_rent(0),
+        )?;
+        for seat in [
+            ctx.accounts.seat0.to_account_info(),
+            ctx.accounts.seat1.to_account_info(),
+            ctx.accounts.seat2.to_account_info(),
+            ctx.accounts.seat3.to_account_info(),
+        ] {
+            transfer(
+                CpiContext::new(
+                    ctx.accounts.system_program.key(),
+                    Transfer {
+                        from: ctx.accounts.creator.to_account_info(),
+                        to: seat,
+                    },
+                ),
+                permission_rent(1),
+            )?;
+        }
+
+        // Seed the pot from the pool. The pool is program-owned and carries
+        // data, so lamports move by direct debit/credit rather than a system
+        // transfer (which rejects sources that carry data).
+        let _ = pool_bump;
+        **pool_info.try_borrow_mut_lamports()? -= pot;
+        **table_info.try_borrow_mut_lamports()? += pot;
+
+        let table = &mut ctx.accounts.table;
+        table.id = id;
+        table.creator = ctx.accounts.creator.key();
+        table.state = STATE_LOBBY;
+        table.seats = seats;
+        table.is_human = is_human;
+        table.created_at = clock.unix_timestamp;
+        table.state_changed_at = clock.unix_timestamp;
+        table.deadline = 0;
+        table.pot = pot;
+        table.offers = [Offer::default(); SEATS];
+        table.prices = [Price::default(); 4];
+        table.scores = [0u64; SEATS];
+        table.winner = NO_WINNER;
+        table.revealed = [[RevealedLot::default(); LOTS]; SEATS];
+        table.bump = ctx.bumps.table;
+
+        let bumps = [ctx.bumps.seat0, ctx.bumps.seat1, ctx.bumps.seat2, ctx.bumps.seat3];
+        let seat_accounts = [
+            &mut ctx.accounts.seat0,
+            &mut ctx.accounts.seat1,
+            &mut ctx.accounts.seat2,
+            &mut ctx.accounts.seat3,
+        ];
+        for (i, s) in seat_accounts.into_iter().enumerate() {
+            s.table_id = id;
+            s.index = i as u8;
+            s.authority = seats[i];
+            s.corner = 0;
+            s.lots = [Lot::default(); LOTS];
+            s.bump = bumps[i];
+        }
+
+        let pool = &mut ctx.accounts.pool;
+        pool.tables_created += 1;
+        msg!("table {} created with pot {}", id, pot);
         Ok(())
     }
 }
 
 #[derive(Accounts)]
-pub struct Ping<'info> {
+#[instruction(pot_lamports: u64, max_tables: u16)]
+pub struct InitializePool<'info> {
     #[account(mut)]
-    pub payer: Signer<'info>,
+    pub authority: Signer<'info>,
+    #[account(
+        init,
+        payer = authority,
+        space = Pool::LEN,
+        seeds = [POOL_SEED],
+        bump
+    )]
+    pub pool: Account<'info, Pool>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct FundPool<'info> {
+    #[account(mut)]
+    pub funder: Signer<'info>,
+    #[account(mut, seeds = [POOL_SEED], bump)]
+    pub pool: Account<'info, Pool>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(id: u64, seats: [Pubkey; SEATS], is_human: [u8; SEATS])]
+pub struct CreateTable<'info> {
+    #[account(mut)]
+    pub creator: Signer<'info>,
+    #[account(mut, seeds = [POOL_SEED], bump)]
+    pub pool: Account<'info, Pool>,
+    #[account(
+        init_if_needed,
+        payer = creator,
+        space = Player::LEN,
+        seeds = [PLAYER_SEED, creator.key().as_ref()],
+        bump
+    )]
+    pub player: Account<'info, Player>,
+    #[account(
+        init,
+        payer = creator,
+        space = Table::LEN,
+        seeds = [TABLE_SEED, id.to_le_bytes().as_ref()],
+        bump
+    )]
+    pub table: Account<'info, Table>,
+    #[account(init, payer = creator, space = Seat::LEN, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[0u8]], bump)]
+    pub seat0: Account<'info, Seat>,
+    #[account(init, payer = creator, space = Seat::LEN, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[1u8]], bump)]
+    pub seat1: Account<'info, Seat>,
+    #[account(init, payer = creator, space = Seat::LEN, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[2u8]], bump)]
+    pub seat2: Account<'info, Seat>,
+    #[account(init, payer = creator, space = Seat::LEN, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[3u8]], bump)]
+    pub seat3: Account<'info, Seat>,
+    pub system_program: Program<'info, System>,
+}
+
+#[error_code]
+pub enum LemonLotError {
+    #[msg("table creation is on cooldown for this authority")]
+    Cooldown,
+    #[msg("the pot pool is exhausted")]
+    PoolExhausted,
+    #[msg("the pot pool has no funds")]
+    PoolEmpty,
 }

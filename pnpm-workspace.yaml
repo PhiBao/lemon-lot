@@ -1,0 +1,5 @@
+allowBuilds:
+  sharp: true
+  esbuild: true
+  bufferutil: true
+  utf-8-validate: true
