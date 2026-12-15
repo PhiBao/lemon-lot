@@ -6,10 +6,10 @@ use ephemeral_rollups_sdk::access_control::instructions::{
 use ephemeral_rollups_sdk::access_control::structs::{
     EphemeralMembersArgs, EphemeralPermission, Member,
 };
-use ephemeral_rollups_sdk::anchor::{delegate, ephemeral};
 use ephemeral_rollups_sdk::consts::{EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID, PERMISSION_PROGRAM_ID};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
-use ephemeral_rollups_sdk::anchor::{vrf, vrf_callback};
+use ephemeral_rollups_sdk::anchor::{commit, delegate, ephemeral, vrf, vrf_callback};
+use ephemeral_rollups_sdk::ephem::MagicIntentBundleBuilder;
 use ephemeral_rollups_sdk::vrf::consts::program_identity_pubkey;
 use ephemeral_rollups_sdk::vrf::instructions::{
     create_request_randomness_ix_const, RequestRandomnessParams,
@@ -527,6 +527,126 @@ pub mod lemon_lot {
         msg!("offer accepted: seats {} and {} swapped lots", from, to);
         Ok(())
     }
+
+    /// Commit and undelegate the whole table at once, bringing the reveal back
+    /// to the base layer. Only allowed once the bell has rung.
+    pub fn undelegate_table(ctx: Context<UndelegateTable>, _id: u64) -> Result<()> {
+        require!(
+            ctx.accounts.table.state == STATE_SETTLED,
+            LemonLotError::NotSettled
+        );
+        let table_id = ctx.accounts.table.id;
+        for seat in [
+            &ctx.accounts.seat0,
+            &ctx.accounts.seat1,
+            &ctx.accounts.seat2,
+            &ctx.accounts.seat3,
+        ] {
+            require!(seat.table_id == table_id, LemonLotError::WrongTable);
+        }
+        MagicIntentBundleBuilder::new(
+            ctx.accounts.payer.to_account_info(),
+            ctx.accounts.magic_context.to_account_info(),
+            ctx.accounts.magic_program.to_account_info(),
+        )
+        .commit_and_undelegate(&[
+            ctx.accounts.table.to_account_info(),
+            ctx.accounts.seat0.to_account_info(),
+            ctx.accounts.seat1.to_account_info(),
+            ctx.accounts.seat2.to_account_info(),
+            ctx.accounts.seat3.to_account_info(),
+        ])
+        .build_and_invoke()?;
+        msg!("table committed and undelegated");
+        Ok(())
+    }
+
+    /// Pay the pot: a human winner takes it, a bot win returns it to the pool.
+    /// Permissionless and idempotent.
+    pub fn settle(ctx: Context<Settle>) -> Result<()> {
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_SETTLED, LemonLotError::NotSettled);
+        require!(table.winner != NO_WINNER, LemonLotError::NoWinner);
+        require!(table.pot > 0, LemonLotError::AlreadyPaid);
+
+        let pot = table.pot;
+        let winner_seat = table.winner as usize;
+        let is_human = table.is_human[winner_seat] == 1;
+        table.pot = 0;
+        table.state = STATE_PAID;
+
+        let winner_account = ctx.accounts.winner_account.to_account_info();
+        require!(
+            winner_account.key() == table.seats[winner_seat],
+            LemonLotError::WrongWinnerAccount
+        );
+
+        let table_info = ctx.accounts.table.to_account_info();
+        let to = if is_human {
+            winner_account
+        } else {
+            ctx.accounts.pool.to_account_info()
+        };
+
+        **table_info.try_borrow_mut_lamports()? -= pot;
+        **to.try_borrow_mut_lamports()? += pot;
+        if is_human {
+            msg!("paid pot {} to seat {}", pot, winner_seat);
+        } else {
+            msg!("practice seat won; pot {} returned to the pool", pot);
+        }
+        Ok(())
+    }
+
+    /// Close a lobby that was never dealt and hand the pot back to the pool.
+    pub fn void_table(ctx: Context<Settle>) -> Result<()> {
+        let clock = Clock::get()?;
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_LOBBY, LemonLotError::NotLobby);
+        require!(
+            clock.unix_timestamp > table.created_at + 3600,
+            LemonLotError::TooEarlyToVoid
+        );
+        let pot = table.pot;
+        table.pot = 0;
+        table.state = STATE_VOID;
+        let table_info = ctx.accounts.table.to_account_info();
+        let pool_info = ctx.accounts.pool.to_account_info();
+        **table_info.try_borrow_mut_lamports()? -= pot;
+        **pool_info.try_borrow_mut_lamports()? += pot;
+        msg!("voided table, {} returned to the pool", pot);
+        Ok(())
+    }
+}
+
+#[commit]
+#[derive(Accounts)]
+pub struct UndelegateTable<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut)]
+    pub table: Account<'info, Table>,
+    #[account(mut)]
+    pub seat0: Account<'info, Seat>,
+    #[account(mut)]
+    pub seat1: Account<'info, Seat>,
+    #[account(mut)]
+    pub seat2: Account<'info, Seat>,
+    #[account(mut)]
+    pub seat3: Account<'info, Seat>,
+}
+
+#[derive(Accounts)]
+pub struct Settle<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut)]
+    pub table: Account<'info, Table>,
+    /// CHECK: the seat authority the pot is paid to, checked against the table
+    #[account(mut)]
+    pub winner_account: UncheckedAccount<'info>,
+    #[account(mut, seeds = [POOL_SEED], bump)]
+    pub pool: Account<'info, Pool>,
 }
 
 fn account_seed_data(id: u64, account_type: u8) -> Result<Vec<Vec<u8>>> {
@@ -671,6 +791,18 @@ pub enum LemonLotError {
     BadLot,
     #[msg("offer is no longer acceptable")]
     OfferExpired,
+    #[msg("table is not settled")]
+    NotSettled,
+    #[msg("no winner recorded")]
+    NoWinner,
+    #[msg("the pot was already paid")]
+    AlreadyPaid,
+    #[msg("wrong winner account")]
+    WrongWinnerAccount,
+    #[msg("table is not in the lobby")]
+    NotLobby,
+    #[msg("a lobby can only be voided an hour after creation")]
+    TooEarlyToVoid,
 }
 
 #[vrf]

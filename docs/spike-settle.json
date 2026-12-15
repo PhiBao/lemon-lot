@@ -1,0 +1,12 @@
+{
+  "table": "49m79fuKCCLgz778d1xkXaPT8gmzp2gvHHjP9kP9AJJ8",
+  "tableId": "1797337000238",
+  "ringSig": "4vWjM8xFeGLkPBPzxDSkVT2ckmvLEB6yprgcbMoDfNsoPq5qi5X4V4vXH9U6ZJGHyQdJ7oXw32L7UmPNSYG7cuQB",
+  "undelegateSig": "2ZMwmVGgstWR1bnRhvVT5GrkUdF1fYBafmUKrqA3MHw1x9XtxpHb9o9YkTAqhUzRdmKzdrBBUw8Un53cjNHBZHDv",
+  "settleSig": "4Rjen8wYmgFqMZCyyNPLYjsSk4Cpt23792r92F8fjpBg6S7r7QdXbtFbWhf1Fw7dYuGjyNn2mgxVoGTWSRmL4f17",
+  "winner": 0,
+  "isHuman": true,
+  "before": 0,
+  "after": 0.05,
+  "delta": 0.05
+}
