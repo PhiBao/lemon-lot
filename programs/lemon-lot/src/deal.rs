@@ -38,7 +38,12 @@ impl Rng {
 
 /// Deal 16 lots (four of each asset) into four seats, pick each seat's secret
 /// collection target, and stamp exactly one dud per hand.
-pub fn assign(mut seats: [&mut Seat; SEATS], randomness: [u8; 32], prices: &[Price; 4]) {
+pub fn assign(
+    mut seats: [&mut Seat; SEATS],
+    randomness: [u8; 32],
+    prices: &[Price; 4],
+    faces: &mut [[Face; LOTS]; SEATS],
+) {
     let mut seed = [0u8; 8];
     seed.copy_from_slice(&randomness[0..8]);
     let mut rng = Rng::new(u64::from_le_bytes(seed));
@@ -72,5 +77,11 @@ pub fn assign(mut seats: [&mut Seat; SEATS], randomness: [u8; 32], prices: &[Pri
         // The secret target is always an asset the seat already holds at least
         // one of, so nobody starts with a hand they cannot possibly score with.
         seat.corner = seat.lots[(rng.next() % LOTS as u64) as usize].asset;
+        for l in 0..LOTS {
+            faces[s][l] = Face {
+                asset: seat.lots[l].asset,
+                units: seat.lots[l].units,
+            };
+        }
     }
 }

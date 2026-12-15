@@ -63,6 +63,12 @@ pub struct Price {
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default)]
+pub struct Face {
+    pub asset: u8,
+    pub units: u64,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default)]
 pub struct RevealedLot {
     pub asset: u8,
     pub true_units: u64,
@@ -90,13 +96,19 @@ pub struct Table {
     pub prices: [Price; 4],
     pub scores: [u64; SEATS],
     pub winner: u8,
+    /// Public faces of every lot: what the table can see. The true units stay
+    /// private in the seat accounts until the bell.
+    pub faces: [[Face; LOTS]; SEATS],
     pub revealed: [[RevealedLot; LOTS]; SEATS],
     pub bump: u8,
 }
 
 impl Table {
     pub const LEN: usize =
-        8 + 8 + 32 + 1 + 32 * SEATS + SEATS + 8 + 8 + 8 + 8 + 13 * SEATS + 12 * 4 + 8 * SEATS + 1 + 9 * SEATS * LOTS + 1;
+        8 + 8 + 32 + 1 + 32 * SEATS + SEATS + 8 + 8 + 8 + 8 + 13 * SEATS + 12 * 4 + 8 * SEATS + 1
+            + 9 * SEATS * LOTS
+            + 9 * SEATS * LOTS
+            + 1;
 }
 
 #[account]

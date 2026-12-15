@@ -87,6 +87,7 @@ export type Table = {
   prices: Price[];
   scores: BN[];
   winner: number;
+  faces: { asset: number; units: BN }[][];
   revealed: { asset: number; trueUnits: BN }[][];
 };
 

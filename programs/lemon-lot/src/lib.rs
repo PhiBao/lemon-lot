@@ -151,6 +151,7 @@ pub mod lemon_lot {
         table.prices = [Price::default(); 4];
         table.scores = [0u64; SEATS];
         table.winner = NO_WINNER;
+        table.faces = [[Face::default(); LOTS]; SEATS];
         table.revealed = [[RevealedLot::default(); LOTS]; SEATS];
         table.bump = ctx.bumps.table;
 
@@ -317,7 +318,7 @@ pub mod lemon_lot {
             &mut ctx.accounts.seat2,
             &mut ctx.accounts.seat3,
         ];
-        deal::assign(mut_seats, randomness, &prices);
+        deal::assign(mut_seats, randomness, &prices, &mut table.faces);
 
         table.prices = prices;
         table.deadline = clock.unix_timestamp + ROUND_SECS;

@@ -1421,6 +1421,22 @@
   ],
   "types": [
     {
+      "name": "Face",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "u8"
+          },
+          {
+            "name": "units",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "Lot",
       "type": {
         "kind": "struct",
@@ -1693,6 +1709,28 @@
           {
             "name": "winner",
             "type": "u8"
+          },
+          {
+            "name": "faces",
+            "docs": [
+              "Public faces of every lot: what the table can see. The true units stay",
+              "private in the seat accounts until the bell."
+            ],
+            "type": {
+              "array": [
+                {
+                  "array": [
+                    {
+                      "defined": {
+                        "name": "Face"
+                      }
+                    },
+                    4
+                  ]
+                },
+                4
+              ]
+            }
           },
           {
             "name": "revealed",

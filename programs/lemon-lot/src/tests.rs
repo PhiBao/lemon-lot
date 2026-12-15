@@ -86,7 +86,8 @@ mod tests {
     fn assign_is_balanced_and_has_one_dud_per_seat() {
         let mut seats = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];
         let [s0, s1, s2, s3] = &mut seats;
-        assign([s0, s1, s2, s3], [7u8; 32], &live_prices());
+        let mut faces = [[Face::default(); LOTS]; SEATS];
+        assign([s0, s1, s2, s3], [7u8; 32], &live_prices(), &mut faces);
 
         let mut counts = [0usize; 4];
         for seat in seats.iter() {
@@ -135,9 +136,11 @@ mod tests {
         let mut a = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];
         let mut b = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];
         let [a0, a1, a2, a3] = &mut a;
-        assign([a0, a1, a2, a3], [3u8; 32], &live_prices());
+        let mut fa = [[Face::default(); LOTS]; SEATS];
+        assign([a0, a1, a2, a3], [3u8; 32], &live_prices(), &mut fa);
         let [b0, b1, b2, b3] = &mut b;
-        assign([b0, b1, b2, b3], [3u8; 32], &live_prices());
+        let mut fb = [[Face::default(); LOTS]; SEATS];
+        assign([b0, b1, b2, b3], [3u8; 32], &live_prices(), &mut fb);
         for i in 0..4 {
             assert_eq!(a[i].corner, b[i].corner);
             for l in 0..LOTS {
