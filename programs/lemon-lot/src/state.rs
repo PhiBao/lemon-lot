@@ -112,3 +112,17 @@ pub struct Seat {
 impl Seat {
     pub const LEN: usize = 8 + 8 + 1 + 32 + 1 + 17 * LOTS + 1;
 }
+
+pub struct AssetDef {
+    pub decimals: u8,
+    pub exponent: i32,
+    pub face_units: u64,
+}
+
+/// SOL, BONK, WIF, JUP. face_units calibrated 2026-12-15 so one lot is ~$0.50.
+pub const ASSETS: [AssetDef; 4] = [
+    AssetDef { decimals: 9, exponent: -8, face_units: 6_500_000 },
+    AssetDef { decimals: 5, exponent: -10, face_units: 4_000_000_000 },
+    AssetDef { decimals: 6, exponent: -8, face_units: 900_000 },
+    AssetDef { decimals: 6, exponent: -8, face_units: 1_200_000 },
+];

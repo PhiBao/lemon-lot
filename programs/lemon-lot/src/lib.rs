@@ -7,9 +7,18 @@ use ephemeral_rollups_sdk::access_control::structs::{
 use ephemeral_rollups_sdk::anchor::{delegate, ephemeral};
 use ephemeral_rollups_sdk::consts::{EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID, PERMISSION_PROGRAM_ID};
 use ephemeral_rollups_sdk::cpi::DelegateConfig;
+use ephemeral_rollups_sdk::anchor::{vrf, vrf_callback};
+use ephemeral_rollups_sdk::vrf::consts::program_identity_pubkey;
+use ephemeral_rollups_sdk::vrf::instructions::{
+    create_request_randomness_ix_const, RequestRandomnessParams,
+};
+use ephemeral_rollups_sdk::vrf::types::SerializableAccountMeta;
+
+const PROGRAM_IDENTITY: Pubkey = program_identity_pubkey(&crate::ID);
 
 declare_id!("DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R");
 
+pub mod deal;
 pub mod state;
 pub use state::*;
 
@@ -223,6 +232,79 @@ pub mod lemon_lot {
         .invoke_signed(&[signer_refs.as_slice()])?;
         Ok(())
     }
+
+    /// Request the VRF deal. Callable by the creator while the table is in the
+    /// lobby, or again after 30 s if the first request never landed.
+    pub fn deal(ctx: Context<DealCtx>, id: u64, client_seed: [u8; 32]) -> Result<()> {
+        let clock = Clock::get()?;
+        let table = &mut ctx.accounts.table;
+        require!(
+            table.state == STATE_LOBBY
+                || (table.state == STATE_DEALING
+                    && clock.unix_timestamp > table.state_changed_at + 30),
+            LemonLotError::NotDealable
+        );
+        table.state = STATE_DEALING;
+        table.state_changed_at = clock.unix_timestamp;
+
+        let ix = create_request_randomness_ix_const(
+            RequestRandomnessParams {
+                payer: ctx.accounts.payer.key(),
+                oracle_queue: ctx.accounts.oracle_queue.key(),
+                callback_program_id: ID,
+                callback_discriminator: instruction::DealCallback::DISCRIMINATOR.to_vec(),
+                caller_seed: client_seed,
+            accounts_metas: Some(vec![
+                SerializableAccountMeta { pubkey: ctx.accounts.table.key(), is_signer: false, is_writable: true },
+                SerializableAccountMeta { pubkey: ctx.accounts.seat0.key(), is_signer: false, is_writable: true },
+                SerializableAccountMeta { pubkey: ctx.accounts.seat1.key(), is_signer: false, is_writable: true },
+                SerializableAccountMeta { pubkey: ctx.accounts.seat2.key(), is_signer: false, is_writable: true },
+                SerializableAccountMeta { pubkey: ctx.accounts.seat3.key(), is_signer: false, is_writable: true },
+            ]),
+                callback_args: Some(id.to_le_bytes().to_vec()),
+                ..Default::default()
+            },
+            PROGRAM_IDENTITY,
+        );
+        ctx.accounts
+            .invoke_signed_vrf(&ctx.accounts.payer.to_account_info(), &ix)?;
+        msg!("vrf deal requested for table {}", id);
+        Ok(())
+    }
+
+    /// VRF callback: deal the lots, start the 90 second clock.
+    pub fn deal_callback(
+        ctx: Context<DealCallbackCtx>,
+        randomness: [u8; 32],
+        table_id: u64,
+    ) -> Result<()> {
+        let clock = Clock::get()?;
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_DEALING, LemonLotError::NotDealing);
+        require!(table.id == table_id, LemonLotError::WrongTable);
+        for seat in [
+            &ctx.accounts.seat0,
+            &ctx.accounts.seat1,
+            &ctx.accounts.seat2,
+            &ctx.accounts.seat3,
+        ] {
+            require!(seat.table_id == table_id, LemonLotError::WrongTable);
+        }
+
+        let mut_seats: [&mut Seat; SEATS] = [
+            &mut ctx.accounts.seat0,
+            &mut ctx.accounts.seat1,
+            &mut ctx.accounts.seat2,
+            &mut ctx.accounts.seat3,
+        ];
+        deal::assign(mut_seats, randomness);
+
+        table.deadline = clock.unix_timestamp + ROUND_SECS;
+        table.state = STATE_LIVE;
+        table.state_changed_at = clock.unix_timestamp;
+        msg!("table {} dealt, deadline {}", table_id, table.deadline);
+        Ok(())
+    }
 }
 
 fn account_seed_data(id: u64, account_type: u8) -> Result<Vec<Vec<u8>>> {
@@ -339,4 +421,46 @@ pub enum LemonLotError {
     PoolEmpty,
     #[msg("bad account type")]
     BadAccountType,
+    #[msg("table is not in a dealable state")]
+    NotDealable,
+    #[msg("table is not dealing")]
+    NotDealing,
+    #[msg("wrong table")]
+    WrongTable,
+}
+
+#[vrf]
+#[derive(Accounts)]
+#[instruction(id: u64, client_seed: [u8; 32])]
+pub struct DealCtx<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TABLE_SEED, id.to_le_bytes().as_ref()], bump)]
+    pub table: Account<'info, Table>,
+    #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[0u8]], bump)]
+    pub seat0: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[1u8]], bump)]
+    pub seat1: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[2u8]], bump)]
+    pub seat2: Account<'info, Seat>,
+    #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[3u8]], bump)]
+    pub seat3: Account<'info, Seat>,
+    /// CHECK: validated by the VRF program when the request is processed
+    #[account(mut)]
+    pub oracle_queue: UncheckedAccount<'info>,
+}
+
+#[vrf_callback]
+#[derive(Accounts)]
+pub struct DealCallbackCtx<'info> {
+    #[account(mut)]
+    pub table: Account<'info, Table>,
+    #[account(mut)]
+    pub seat0: Account<'info, Seat>,
+    #[account(mut)]
+    pub seat1: Account<'info, Seat>,
+    #[account(mut)]
+    pub seat2: Account<'info, Seat>,
+    #[account(mut)]
+    pub seat3: Account<'info, Seat>,
 }

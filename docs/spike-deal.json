@@ -1,0 +1,143 @@
+{
+  "table": "2Esu9kVS7YhUw5c8vfEQoFA6tpT1TQuVLufYU8o4S62Y",
+  "tableId": "1797336186637",
+  "dealSig": "2vFH8MSQCTd9aAzzpH9tDS8Bnoa9NJuEmXSfU5e1M3o3ySNzu94aaE7K2kp4NUFX8jodcFND3QGDVS3VNB26hphd",
+  "delegated": [
+    "51nA8sHHTe4v7vt27oFyLwyniJMYHv1VSUj3p1BWYLuNCVB6EC78DQFDQPkhvGvr8A8JCmsFCv7q2ctmyLCecWt2",
+    "3EooqM74jG7iJ5fNo4ESRUmhyZV2UvhqZR1mEoh5J3qY3Wu7PJ7aB2bMVwkEoJ5e9hEi2TbSAinNexeazkcMsbEP",
+    "5qG1tPj71jEfUaeUWNamb7JqTkEG3q4e8pff9N9ai8CBRzn8afk5pdhNr7VWvCtPEfoeZLwQSp1n8CmVm75WkWib",
+    "Jx5qJnuKmv2LNJa3A8Gb8xPfQ1pNEqnZtUeoi5dpDNhnf8BkzvuoEiEgUDbLcWxeq9mVhAE3Pw6Uv41r44BxHLh",
+    "4zkKp4JtGJr4aaAMsXmKX2iEAmvLftytCuL2Pwp9L2xH8DixAakVb3us4rehB2mZ3j4b2BoWwBBy9DcuvuAsbzo8"
+  ],
+  "permissions": [
+    "4qUGDgxRhF4v72qijBQLpLhknnfo7wewN5LQLH375VQ3ubo5YtYpmacxrb6m7e8UyhxsaAwJdUqKUVX1dbN6GxTc",
+    "4rz5UKvipn8d5FeqgtUxfqRGDiVQYvwTdgQB4K7MoPiaqy1gSp2JjoM3A6Exijhb3DhQBeoL3Arix2ztStChiftL",
+    "33QW9VZqJdBm71vWo7HhffJjUUf3F1kiL8Fm7jTSZLdZ8mbQHbTMP1s1kDRFfbr77SCmJNn6GZEU4KY9R6e3rqYW",
+    "5ApeNnH1KSvgsABKTWWZNovtr5KXMW4zHyMurqpWFGbx7EDdGszNPei9jgWGzRSFNj4NciTHh2UtcsAiotH1W5hZ",
+    "5o5Wyboy1JmpaSXV15L1TCLPgfF4H3h8rYjfWteShaS9vDHZntNuF73pSFJMKyFzmvxXo27DpAWTFUnJf4tZyi9J"
+  ],
+  "state": 2,
+  "oracleQueue": "5hBR571xnXppuCPveTrctfTU7tJLSN94nq7kv7FRK5Tc",
+  "seats": [
+    {
+      "seat": 0,
+      "corner": 2,
+      "lots": [
+        {
+          "asset": 1,
+          "units": "4000000000",
+          "trueUnits": "4000000000",
+          "dud": false
+        },
+        {
+          "asset": 3,
+          "units": "1200000",
+          "trueUnits": "240000",
+          "dud": true
+        },
+        {
+          "asset": 0,
+          "units": "6500000",
+          "trueUnits": "6500000",
+          "dud": false
+        },
+        {
+          "asset": 3,
+          "units": "1200000",
+          "trueUnits": "1200000",
+          "dud": false
+        }
+      ]
+    },
+    {
+      "seat": 1,
+      "corner": 2,
+      "lots": [
+        {
+          "asset": 1,
+          "units": "4000000000",
+          "trueUnits": "4000000000",
+          "dud": false
+        },
+        {
+          "asset": 1,
+          "units": "4000000000",
+          "trueUnits": "4000000000",
+          "dud": false
+        },
+        {
+          "asset": 2,
+          "units": "900000",
+          "trueUnits": "180000",
+          "dud": true
+        },
+        {
+          "asset": 2,
+          "units": "900000",
+          "trueUnits": "900000",
+          "dud": false
+        }
+      ]
+    },
+    {
+      "seat": 2,
+      "corner": 2,
+      "lots": [
+        {
+          "asset": 0,
+          "units": "6500000",
+          "trueUnits": "1300000",
+          "dud": true
+        },
+        {
+          "asset": 3,
+          "units": "1200000",
+          "trueUnits": "1200000",
+          "dud": false
+        },
+        {
+          "asset": 0,
+          "units": "6500000",
+          "trueUnits": "6500000",
+          "dud": false
+        },
+        {
+          "asset": 2,
+          "units": "900000",
+          "trueUnits": "900000",
+          "dud": false
+        }
+      ]
+    },
+    {
+      "seat": 3,
+      "corner": 1,
+      "lots": [
+        {
+          "asset": 0,
+          "units": "6500000",
+          "trueUnits": "6500000",
+          "dud": false
+        },
+        {
+          "asset": 1,
+          "units": "4000000000",
+          "trueUnits": "800000000",
+          "dud": true
+        },
+        {
+          "asset": 2,
+          "units": "900000",
+          "trueUnits": "900000",
+          "dud": false
+        },
+        {
+          "asset": 3,
+          "units": "1200000",
+          "trueUnits": "1200000",
+          "dud": false
+        }
+      ]
+    }
+  ]
+}
