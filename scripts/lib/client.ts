@@ -1,6 +1,13 @@
 import anchorPkg from "@coral-xyz/anchor";
 import BN from "bn.js";
-import { Connection, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import {
+  Connection,
+  Keypair,
+  PublicKey,
+  SystemProgram,
+  Transaction,
+  sendAndConfirmTransaction,
+} from "@solana/web3.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +27,15 @@ export const TEE_ENDPOINT =
   process.env.TEE_ENDPOINT || "https://devnet-tee.magicblock.app";
 export const ER_VALIDATOR = new PublicKey(
   process.env.ER_VALIDATOR || "MTEWGuqxUpYZGFJQcp8tLN7x5v9BSeoFHYWQQ3n3xzo",
+);
+export const PERMISSION_PROGRAM = new PublicKey(
+  "ACLseoPoyC3cBqoUtkbjZ4aDrkurZW86v19pXz2XQnp1",
+);
+export const MAGIC_PROGRAM = new PublicKey(
+  "Magic11111111111111111111111111111111111111",
+);
+export const EPHEMERAL_VAULT = new PublicKey(
+  "MagicVau1t999999999999999999999999999999999",
 );
 
 export function loadWallet(): Keypair {
@@ -79,6 +95,22 @@ export async function airdrop(
   const sig = await connection.requestAirdrop(to, sol * 1e9);
   const latest = await connection.getLatestBlockhash();
   await connection.confirmTransaction({ signature: sig, ...latest }, "confirmed");
+}
+
+export async function fundFrom(
+  connection: Connection,
+  from: Keypair,
+  to: PublicKey,
+  sol: number,
+): Promise<string> {
+  const tx = new Transaction().add(
+    SystemProgram.transfer({
+      fromPubkey: from.publicKey,
+      toPubkey: to,
+      lamports: Math.round(sol * 1e9),
+    }),
+  );
+  return sendAndConfirmTransaction(connection, tx, [from], { commitment: "confirmed" });
 }
 
 export function randomId(): BN {

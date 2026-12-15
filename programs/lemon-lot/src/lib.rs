@@ -1,12 +1,19 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{transfer, Transfer};
-use ephemeral_rollups_sdk::access_control::structs::EphemeralPermission;
+use ephemeral_rollups_sdk::access_control::instructions::CreateEphemeralPermissionCpi;
+use ephemeral_rollups_sdk::access_control::structs::{
+    EphemeralMembersArgs, EphemeralPermission, Member,
+};
+use ephemeral_rollups_sdk::anchor::{delegate, ephemeral};
+use ephemeral_rollups_sdk::consts::{EPHEMERAL_VAULT_ID, MAGIC_PROGRAM_ID, PERMISSION_PROGRAM_ID};
+use ephemeral_rollups_sdk::cpi::DelegateConfig;
 
 declare_id!("DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R");
 
 pub mod state;
 pub use state::*;
 
+#[ephemeral]
 #[program]
 pub mod lemon_lot {
     use super::*;
@@ -154,6 +161,113 @@ pub mod lemon_lot {
         msg!("table {} created with pot {}", id, pot);
         Ok(())
     }
+
+    /// Delegate one account (table or a seat) to the TEE ephemeral rollup.
+    /// account_type: 0 = table, 1..=4 = seat index 0..3.
+    pub fn delegate_account(
+        ctx: Context<DelegatePda>,
+        id: u64,
+        account_type: u8,
+    ) -> Result<()> {
+        let seed_data = account_seed_data(id, account_type)?;
+        let seed_refs: Vec<&[u8]> = seed_data.iter().map(|s| s.as_slice()).collect();
+        let validator = ctx.accounts.validator.as_ref().map(|v| v.key());
+        ctx.accounts.delegate_pda(
+            &ctx.accounts.payer,
+            &seed_refs,
+            DelegateConfig {
+                validator,
+                ..Default::default()
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Create the ephemeral permission for a delegated account, on the ER.
+    /// members = Some(list) -> private to those members; None -> public.
+    pub fn init_permission(
+        ctx: Context<PermissionContext>,
+        id: u64,
+        account_type: u8,
+        members: Option<Vec<Member>>,
+    ) -> Result<()> {
+        if ctx.accounts.permission.lamports() > 0 {
+            msg!("permission already exists, skipping");
+            return Ok(());
+        }
+
+        let seed_data = account_seed_data(id, account_type)?;
+        let seed_refs: Vec<&[u8]> = seed_data.iter().map(|s| s.as_slice()).collect();
+        let (_, bump) = Pubkey::find_program_address(&seed_refs, &crate::ID);
+        let mut seeds = seed_data.clone();
+        seeds.push(vec![bump]);
+        let signer_refs: Vec<&[u8]> = seeds.iter().map(|s| s.as_slice()).collect();
+
+        let (is_private, member_list) = match members {
+            Some(m) => (true, m),
+            None => (false, vec![]),
+        };
+
+        CreateEphemeralPermissionCpi {
+            payer: ctx.accounts.permissioned_account.to_account_info(),
+            permissioned_account: ctx.accounts.permissioned_account.to_account_info(),
+            permission: ctx.accounts.permission.to_account_info(),
+            vault: ctx.accounts.ephemeral_vault.to_account_info(),
+            magic_program: ctx.accounts.magic_program.to_account_info(),
+            permission_program: ctx.accounts.permission_program.to_account_info(),
+            args: EphemeralMembersArgs {
+                is_private,
+                members: member_list,
+            },
+        }
+        .invoke_signed(&[signer_refs.as_slice()])?;
+        Ok(())
+    }
+}
+
+fn account_seed_data(id: u64, account_type: u8) -> Result<Vec<Vec<u8>>> {
+    let id_bytes = id.to_le_bytes().to_vec();
+    match account_type {
+        0 => Ok(vec![TABLE_SEED.to_vec(), id_bytes]),
+        1..=4 => Ok(vec![
+            SEAT_SEED.to_vec(),
+            id_bytes,
+            vec![account_type - 1],
+        ]),
+        _ => err!(LemonLotError::BadAccountType),
+    }
+}
+
+#[delegate]
+#[derive(Accounts)]
+pub struct DelegatePda<'info> {
+    /// CHECK: the PDA to delegate, validated by the delegation program
+    #[account(mut, del)]
+    pub pda: UncheckedAccount<'info>,
+    pub payer: Signer<'info>,
+    /// CHECK: the ER validator to delegate to
+    pub validator: Option<UncheckedAccount<'info>>,
+}
+
+#[derive(Accounts)]
+pub struct PermissionContext<'info> {
+    /// CHECK: the delegated PDA whose access is gated; pays its own permission rent
+    #[account(mut)]
+    pub permissioned_account: UncheckedAccount<'info>,
+    /// CHECK: verified by the permission program
+    #[account(mut)]
+    pub permission: UncheckedAccount<'info>,
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    /// CHECK: permission program
+    #[account(address = PERMISSION_PROGRAM_ID)]
+    pub permission_program: UncheckedAccount<'info>,
+    /// CHECK: verified by the magic program
+    #[account(mut, address = EPHEMERAL_VAULT_ID)]
+    pub ephemeral_vault: UncheckedAccount<'info>,
+    /// CHECK: magic program
+    #[account(address = MAGIC_PROGRAM_ID)]
+    pub magic_program: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -223,4 +337,6 @@ pub enum LemonLotError {
     PoolExhausted,
     #[msg("the pot pool has no funds")]
     PoolEmpty,
+    #[msg("bad account type")]
+    BadAccountType,
 }

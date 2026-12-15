@@ -1,0 +1,28 @@
+{
+  "program": "DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R",
+  "table": "AfLzu7TcQQCh6kVKNpBbNC7UECUkTqFYTe7yN5CGX8n1",
+  "tableId": "1797335985675",
+  "teeEndpoint": "https://devnet-tee.magicblock.app",
+  "tokenExpiresAt": 1797335993169,
+  "createSig": "2tpv4tCAnEZCUpHsK2i1sg19xAJJV7QzFT8VYvztdQJ53y42MFNgNjBbALDajHdqqTJuPZCBdvmEHVsxghZ642xa",
+  "delegated": [
+    "5dzQjMJN7roa4fuFo9dzBqzHjDTmmk3HsMWvyaV6tTbqAjjM1qnkvnm76cGf1U4sJHypW6fr4EriPrkwpqB1RKmC",
+    "5Ldnc4aQYh21KHsjNFLRpKGvYh9cMCFy7d1CmdzGUfGow3megaQdJQUeJBMtu2SDea4UYwwGFrurfdurnbTPZyLz",
+    "59wdsNkKLfKb4tErJMtAHgpLZka63WpKxxaPuMDB3YXNVViFEoAZTTZ8LetZCnZBA6DxM2G9wSn5uweEoMwZkeQk",
+    "44rVToXe3idgqug7dwLnddC4BT1EChF945zo2fthojFATFL4XUbwdTMEP1A6H43m4tK4oAFy2wYazavmgppXzwYA",
+    "28EsHv4y648eGhshsL72UxAu3BEhcSyUBu4DGSv9obY2jgYBNrNrJ14raijMkz7PdFoTKPGd9WZSv2w1KGyHjwTz"
+  ],
+  "permissions": [
+    "CZwYRWzHviSjxwRczUjQnikAb7bZE9iCH9dfXZCWyeCBm85cEaGbHp2KBrzBTrM8v5y8GVc1jHnGq7SnhK36rin",
+    "3N6sVP9Rg9rdBtY36Y5Njh2dV3g6ZU39FbLiJc1aMeM3mVstLG18dmzKBvTfnw1gC3JTqUyDLsn1jmyYhHdFdXSm",
+    "4LFLGaK56qiweiFZWofTxqZqKZeu8fJPmUR8gaR76iphSC4DRq8S9aWJk7a4cAYJ8k4jqQdhGjhmAWSFJzUK7SkP",
+    "43BwydVJ5t1vMPGkWPDJKf7Vr6cHbENauZe1mNGbGQVrjimAqYPvmCdKuPh6u6WfxoMWMtx1ywqf6DdqgFdwdWig",
+    "cDKHw9PgECCfxJix5XdaHitPQn3xf9jtujPmFE3KSar9KfoKn3Lsw8of2U5KarWQRCvxVDbsWhBTqYP2gcB1Lop"
+  ],
+  "ownSeat": {
+    "owner": "DJpcjhi1MPXw6ngCovTYBeKZydRh8s74XYNsxVMMLk8R",
+    "dataLen": 119,
+    "lamports": 636025
+  },
+  "otherSeat": "DENIED (empty)"
+}
