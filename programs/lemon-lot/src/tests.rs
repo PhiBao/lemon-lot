@@ -132,6 +132,20 @@ mod tests {
     }
 
     #[test]
+    fn lobby_seat_helpers() {
+        let empty = Pubkey::default();
+        let a = Pubkey::new_unique();
+        let b = Pubkey::new_unique();
+        assert!(seat_is_empty(&empty));
+        assert!(!seat_is_empty(&a));
+        assert!(!all_seats_filled(&[a, b, empty, a]));
+        assert!(all_seats_filled(&[a, b, a, b]));
+        assert_eq!(index_of(&[a, b, empty, a], &b), Some(1));
+        assert_eq!(index_of(&[a, b, empty, a], &empty), Some(2));
+        assert_eq!(index_of(&[a, b, empty, a], &Pubkey::new_unique()), None);
+    }
+
+    #[test]
     fn assign_is_deterministic() {
         let mut a = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];
         let mut b = [empty_seat(0), empty_seat(1), empty_seat(2), empty_seat(3)];

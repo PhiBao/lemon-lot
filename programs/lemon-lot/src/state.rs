@@ -4,7 +4,7 @@ pub const SEATS: usize = 4;
 pub const LOTS: usize = 4;
 
 pub const POT_LAMPORTS: u64 = 50_000_000; // 0.05 SOL
-pub const ROUND_SECS: i64 = 90;
+pub const ROUND_SECS: i64 = 60;
 pub const OFFER_TTL_SECS: i64 = 15;
 pub const DUD_DIVISOR: u64 = 5;
 pub const TABLE_COOLDOWN_SECS: i64 = 30;
@@ -134,6 +134,20 @@ impl Seat {
 /// An offer is live while it is active, inside the round, and not expired.
 pub fn offer_is_acceptable(offer: &Offer, now: i64, deadline: i64) -> bool {
     offer.active == 1 && now < deadline && now <= offer.expiry
+}
+
+/// A seat is empty (still in the lobby) while its authority is the default key.
+pub fn seat_is_empty(authority: &Pubkey) -> bool {
+    *authority == Pubkey::default()
+}
+
+/// Every seat must be filled (human or practice bot) before the deal.
+pub fn all_seats_filled(seats: &[Pubkey; SEATS]) -> bool {
+    seats.iter().all(|s| !seat_is_empty(s))
+}
+
+pub fn index_of(seats: &[Pubkey; SEATS], authority: &Pubkey) -> Option<usize> {
+    seats.iter().position(|s| s == authority)
 }
 
 pub struct AssetDef {

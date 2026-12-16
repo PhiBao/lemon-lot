@@ -138,6 +138,93 @@
       ]
     },
     {
+      "name": "claim_seat",
+      "docs": [
+        "A second human takes an empty lobby seat. Seat 0 belongs to the creator;",
+        "seats 1..=3 start empty (default key) so a friend can claim one by link."
+      ],
+      "discriminator": [
+        47,
+        217,
+        3,
+        139,
+        51,
+        238,
+        55,
+        107
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "seat",
+          "writable": true
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  108,
+                  97,
+                  121,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "payer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "index",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "create_table",
       "docs": [
         "Create a table: four seats, a pot seeded from the pool, permission rent",
@@ -395,7 +482,7 @@
     {
       "name": "deal_callback",
       "docs": [
-        "VRF callback: deal the lots, start the 90 second clock."
+        "VRF callback: deal the lots, start the round clock."
       ],
       "discriminator": [
         146,
@@ -647,6 +734,69 @@
         {
           "name": "account_type",
           "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "fill_seat",
+      "docs": [
+        "The creator fills a still-empty lobby seat with a practice bot."
+      ],
+      "discriminator": [
+        141,
+        101,
+        56,
+        97,
+        163,
+        226,
+        145,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  98,
+                  108,
+                  101
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "seat",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "name": "bot",
+          "type": "pubkey"
         }
       ]
     },
@@ -1085,6 +1235,53 @@
       "args": []
     },
     {
+      "name": "set_max_tables",
+      "docs": [
+        "Raise (or lower) the table cap. Only the pool authority may call it, and",
+        "never below the number of tables already created."
+      ],
+      "discriminator": [
+        99,
+        139,
+        166,
+        146,
+        142,
+        202,
+        89,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "max_tables",
+          "type": "u16"
+        }
+      ]
+    },
+    {
       "name": "settle",
       "docs": [
         "Pay the pot: a human winner takes it, a bot win returns it to the pool.",
@@ -1417,6 +1614,36 @@
       "code": 6023,
       "name": "TooEarlyToVoid",
       "msg": "a lobby can only be voided an hour after creation"
+    },
+    {
+      "code": 6024,
+      "name": "NotPoolAuthority",
+      "msg": "signer is not the pool authority"
+    },
+    {
+      "code": 6025,
+      "name": "CapTooLow",
+      "msg": "cap is below the number of tables already created"
+    },
+    {
+      "code": 6026,
+      "name": "SeatTaken",
+      "msg": "this seat is already taken"
+    },
+    {
+      "code": 6027,
+      "name": "AlreadySeated",
+      "msg": "this signer already has a seat at this table"
+    },
+    {
+      "code": 6028,
+      "name": "NotCreator",
+      "msg": "only the creator may fill a seat"
+    },
+    {
+      "code": 6029,
+      "name": "SeatsUnfilled",
+      "msg": "not every seat is filled yet"
     }
   ],
   "types": [

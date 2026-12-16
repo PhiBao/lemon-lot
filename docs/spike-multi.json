@@ -1,0 +1,14 @@
+{
+  "table": "9EkENGvMjsZspEt23tjCpGo9cxssHTAnJtN6ZLFmAJNP",
+  "tableId": "1797391409893",
+  "claimSig": "xzP1f5QvsnXShq6XDGCao7sKUnshw9bAwAaDKBeKGmRH3nBdb79BujFpVKM5mnimBZBVf8jRDjMLro7GQpD5Gc5",
+  "doubleClaimRejected": true,
+  "dealSig": "33viWd7FSrsyGbEywNDGCL8JS5XqYzmWGdubbiggWbYJ5rQFbztQ3vRuQXgoxmorZsHsyh6cJpQjgJgYYwwAgNxw",
+  "ringSig": "2Z136ARU2jYYhUdXR6MFCbKMnbBe8PGkFfVDXbRwCWibkzgNws4i1uPKkUhXg6QKcrdAUAwACpXYLGKaquojWGgj",
+  "undelegateSig": "4vktxVHqqLLP5SXTmieHCX7bGcD1dVfiYdcRD5JLG35Tyv4tftTt3dpEuG3GF91jsdj1pnbrXbXowAx7wpcHPErC",
+  "settleSig": "5sFJa1zD84RJ2Kiptb3PYhz4W21W6uwxCJ7fuTvNBxkPnXtiUkVPnJLj4S2J5utAvDi6E6V9it5FUZtRhBqjxWKc",
+  "winner": 3,
+  "winnerIsHuman": false,
+  "delta": 0,
+  "roundSecs": -2
+}

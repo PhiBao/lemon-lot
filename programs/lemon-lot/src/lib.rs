@@ -250,6 +250,10 @@ pub mod lemon_lot {
                     && clock.unix_timestamp > table.state_changed_at + 30),
             LemonLotError::NotDealable
         );
+        require!(
+            all_seats_filled(&table.seats),
+            LemonLotError::SeatsUnfilled
+        );
         table.state = STATE_DEALING;
         table.state_changed_at = clock.unix_timestamp;
 
@@ -282,7 +286,7 @@ pub mod lemon_lot {
         Ok(())
     }
 
-    /// VRF callback: deal the lots, start the 90 second clock.
+    /// VRF callback: deal the lots, start the round clock.
     pub fn deal_callback(
         ctx: Context<DealCallbackCtx>,
         randomness: [u8; 32],
@@ -622,6 +626,91 @@ pub mod lemon_lot {
         Ok(())
     }
 
+    /// Raise (or lower) the table cap. Only the pool authority may call it, and
+    /// never below the number of tables already created.
+    pub fn set_max_tables(ctx: Context<SetMaxTables>, max_tables: u16) -> Result<()> {
+        let pool = &mut ctx.accounts.pool;
+        require!(
+            ctx.accounts.authority.key() == pool.authority,
+            LemonLotError::NotPoolAuthority
+        );
+        require!(
+            max_tables >= pool.tables_created,
+            LemonLotError::CapTooLow
+        );
+        pool.max_tables = max_tables;
+        msg!("pool max_tables set to {}", max_tables);
+        Ok(())
+    }
+
+    /// A second human takes an empty lobby seat. Seat 0 belongs to the creator;
+    /// seats 1..=3 start empty (default key) so a friend can claim one by link.
+    pub fn claim_seat(ctx: Context<ClaimSeat>, id: u64, index: u8) -> Result<()> {
+        let clock = Clock::get()?;
+        let payer = ctx.accounts.payer.key();
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_LOBBY, LemonLotError::NotLobby);
+        require!(table.id == id, LemonLotError::WrongTable);
+        require!(index >= 1 && (index as usize) < SEATS, LemonLotError::BadSeat);
+        require!(payer != table.creator, LemonLotError::AlreadySeated);
+        require!(
+            index_of(&table.seats, &payer).is_none(),
+            LemonLotError::AlreadySeated
+        );
+        let idx = index as usize;
+        require!(
+            seat_is_empty(&table.seats[idx]),
+            LemonLotError::SeatTaken
+        );
+
+        let seat = &mut ctx.accounts.seat;
+        require!(seat.table_id == id, LemonLotError::WrongTable);
+        require!(seat.index == index, LemonLotError::BadSeat);
+        require!(seat_is_empty(&seat.authority), LemonLotError::SeatTaken);
+
+        seat.authority = payer;
+        table.seats[idx] = payer;
+        table.is_human[idx] = 1;
+        table.state_changed_at = clock.unix_timestamp;
+        msg!("seat {} claimed by {} at table {}", index, payer, id);
+        Ok(())
+    }
+
+    /// The creator fills a still-empty lobby seat with a practice bot.
+    pub fn fill_seat(
+        ctx: Context<FillSeat>,
+        id: u64,
+        index: u8,
+        bot: Pubkey,
+    ) -> Result<()> {
+        let table = &mut ctx.accounts.table;
+        require!(table.state == STATE_LOBBY, LemonLotError::NotLobby);
+        require!(table.id == id, LemonLotError::WrongTable);
+        require!(
+            ctx.accounts.payer.key() == table.creator,
+            LemonLotError::NotCreator
+        );
+        require!(index < SEATS as u8, LemonLotError::BadSeat);
+        require!(bot != Pubkey::default(), LemonLotError::BadSeat);
+        require!(
+            index_of(&table.seats, &bot).is_none(),
+            LemonLotError::AlreadySeated
+        );
+        let idx = index as usize;
+        require!(seat_is_empty(&table.seats[idx]), LemonLotError::SeatTaken);
+
+        let seat = &mut ctx.accounts.seat;
+        require!(seat.table_id == id, LemonLotError::WrongTable);
+        require!(seat.index == index, LemonLotError::BadSeat);
+        require!(seat_is_empty(&seat.authority), LemonLotError::SeatTaken);
+
+        seat.authority = bot;
+        table.seats[idx] = bot;
+        table.is_human[idx] = 0;
+        msg!("seat {} filled with practice bot at table {}", index, id);
+        Ok(())
+    }
+
     /// Close a lobby that was never dealt and hand the pot back to the pool.
     pub fn void_table(ctx: Context<Settle>) -> Result<()> {
         let clock = Clock::get()?;
@@ -658,6 +747,45 @@ pub struct UndelegateTable<'info> {
     pub seat2: Account<'info, Seat>,
     #[account(mut)]
     pub seat3: Account<'info, Seat>,
+}
+
+#[derive(Accounts)]
+pub struct SetMaxTables<'info> {
+    #[account(mut)]
+    pub authority: Signer<'info>,
+    #[account(mut, seeds = [POOL_SEED], bump)]
+    pub pool: Account<'info, Pool>,
+}
+
+#[derive(Accounts)]
+#[instruction(id: u64, index: u8)]
+pub struct ClaimSeat<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TABLE_SEED, id.to_le_bytes().as_ref()], bump)]
+    pub table: Account<'info, Table>,
+    #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[index]], bump)]
+    pub seat: Account<'info, Seat>,
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = Player::LEN,
+        seeds = [PLAYER_SEED, payer.key().as_ref()],
+        bump
+    )]
+    pub player: Account<'info, Player>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(id: u64, index: u8, bot: Pubkey)]
+pub struct FillSeat<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TABLE_SEED, id.to_le_bytes().as_ref()], bump)]
+    pub table: Account<'info, Table>,
+    #[account(mut, seeds = [SEAT_SEED, id.to_le_bytes().as_ref(), &[index]], bump)]
+    pub seat: Account<'info, Seat>,
 }
 
 #[derive(Accounts)]
@@ -827,6 +955,18 @@ pub enum LemonLotError {
     NotLobby,
     #[msg("a lobby can only be voided an hour after creation")]
     TooEarlyToVoid,
+    #[msg("signer is not the pool authority")]
+    NotPoolAuthority,
+    #[msg("cap is below the number of tables already created")]
+    CapTooLow,
+    #[msg("this seat is already taken")]
+    SeatTaken,
+    #[msg("this signer already has a seat at this table")]
+    AlreadySeated,
+    #[msg("only the creator may fill a seat")]
+    NotCreator,
+    #[msg("not every seat is filled yet")]
+    SeatsUnfilled,
 }
 
 #[vrf]
