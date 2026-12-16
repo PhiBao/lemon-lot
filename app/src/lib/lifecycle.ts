@@ -246,15 +246,20 @@ export async function resumeRound(): Promise<Round | null> {
 // ---------------------------------------------------------------------------
 // table reads (base before delegation, TEE after)
 
+const DELEGATION_PROGRAM_ID = "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh";
+
 export async function fetchTableAny(round: Round): Promise<Table> {
   const connection = await baseConnection();
-  const baseProgram = makeProgram(connection, round.burner);
+  const info = await connection.getAccountInfo(round.table);
+  if (info && info.owner.toBase58() === DELEGATION_PROGRAM_ID) {
+    const { connection: tee } = await teeConnection(round.burner);
+    return fetchTable(makeProgram(tee, round.burner), round.table);
+  }
   try {
-    return await fetchTable(baseProgram, round.table);
+    return await fetchTable(makeProgram(connection, round.burner), round.table);
   } catch {
     const { connection: tee } = await teeConnection(round.burner);
-    const teeProgram = makeProgram(tee, round.burner);
-    return fetchTable(teeProgram, round.table);
+    return fetchTable(makeProgram(tee, round.burner), round.table);
   }
 }
 
@@ -706,7 +711,8 @@ export async function finishRound(
       ephemeralVault: EPHEMERAL_VAULT,
       magicProgram: MAGIC_PROGRAM,
     };
-    // The TEE clock can lag wall time: retry until the bell agrees.
+    // The TEE clock can lag wall time: retry until the bell agrees. Another
+    // browser may ring it first — that is success, not failure.
     for (let attempt = 0; attempt < 25; attempt++) {
       try {
         sigs.bell = await teeProgram.methods.ringBell().accounts(ringAccounts).rpc();
@@ -714,32 +720,41 @@ export async function finishRound(
       } catch (e) {
         const anyE = e as { message?: string; logs?: string[]; error?: { errorMessage?: string } };
         const msg = `${anyE?.message ?? ""} ${anyE?.error?.errorMessage ?? ""} ${(anyE?.logs ?? []).join(" ")} ${String(e)}`;
-        if (/not live|not settled|already/i.test(msg)) throw e;
+        if (/not live|not settled|already/i.test(msg)) {
+          const refetched = await fetchTable(teeProgram, round.table).catch(() => null);
+          if (refetched && refetched.state === 3) break;
+          if (attempt >= 24) throw e;
+        }
         await sleep(1000);
       }
     }
-    if (!sigs.bell) throw new Error("the bell would not ring");
     step("bell", "BELL", "done", { sig: sigs.bell });
-    table = await fetchTable(teeProgram, round.table);
+    table = await fetchTable(teeProgram, round.table).catch(() => table);
   }
 
   if (table.state === 3) {
     const info = await connection.getAccountInfo(round.table);
     if (info && info.owner.toBase58() === DELEGATION_PROGRAM) {
       step("undelegate", "REVEAL", "run");
-      sigs.undelegate = await withRetry(() =>
-        teeProgram.methods
-          .undelegateTable(round.id)
-          .accounts({
-            payer: round.burner.publicKey,
-            table: round.table,
-            seat0: round.seats[0],
-            seat1: round.seats[1],
-            seat2: round.seats[2],
-            seat3: round.seats[3],
-          })
-          .rpc(),
-      );
+      try {
+        sigs.undelegate = await withRetry(() =>
+          teeProgram.methods
+            .undelegateTable(round.id)
+            .accounts({
+              payer: round.burner.publicKey,
+              table: round.table,
+              seat0: round.seats[0],
+              seat1: round.seats[1],
+              seat2: round.seats[2],
+              seat3: round.seats[3],
+            })
+            .rpc(),
+        );
+      } catch (e) {
+        // another client may have undelegated first; success either way
+        const after = await connection.getAccountInfo(round.table);
+        if (after && after.owner.toBase58() === DELEGATION_PROGRAM) throw e;
+      }
       step("undelegate", "REVEAL", "done", { sig: sigs.undelegate });
     }
   }
@@ -759,17 +774,26 @@ export async function finishRound(
 
   step("settle", "PAY", "run");
   const winner = settled.winner;
-  sigs.settle = await withRetry(() =>
-    baseProgram.methods
-      .settle()
-      .accounts({
-        payer: round.burner.publicKey,
-        table: round.table,
-        winnerAccount: settled.seats[winner],
-        pool: poolPda(),
-      })
-      .rpc(),
-  );
+  try {
+    sigs.settle = await withRetry(() =>
+      baseProgram.methods
+        .settle()
+        .accounts({
+          payer: round.burner.publicKey,
+          table: round.table,
+          winnerAccount: settled.seats[winner],
+          pool: poolPda(),
+        })
+        .rpc(),
+      2,
+    );
+  } catch (e) {
+    // another client may have paid first; the receipt is the same
+    const fresh = await fetchTable(baseProgram, round.table).catch(() => null);
+    if (!fresh || fresh.state !== 4) throw e;
+    clearRound();
+    return { winner: fresh.winner, sigs };
+  }
   step("settle", "PAY", "done", { sig: sigs.settle });
   clearRound();
   return { winner, sigs };

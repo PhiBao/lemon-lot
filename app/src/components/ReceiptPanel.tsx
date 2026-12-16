@@ -28,17 +28,16 @@ function commentary(table: Table, ownIndex: number, winner: number): string {
   }
   const winnerName = winner === ownIndex ? "You" : `Seat ${winner + 1}`;
   const winnerScore = ((table.scores?.[winner]?.toNumber() ?? 0) / 1_000_000).toFixed(2);
-  const lemonLine = dudSeats.length
-    ? dudSeats
-        .map((i) => (i === ownIndex ? "you were" : `Seat ${i + 1} was`))
-        .join(", ")
-        .replace(/, ([^,]*)$/, " and $1")
-    : "";
+  const names = dudSeats.map((i) => (i === ownIndex ? "you" : `Seat ${i + 1}`));
+  const lemonLine =
+    names.length === 0
+      ? ""
+      : names.length === 1
+        ? `${names[0] === "you" ? "You were" : `${names[0]} was`} still holding a lemon when the bell rang.`
+        : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} were still holding a lemon when the bell rang.`;
   const youDud = dudSeats.includes(ownIndex);
   return `${winnerName} finished with $${winnerScore} in target lots. ${
-    dudSeats.length
-      ? `${lemonLine.charAt(0).toUpperCase()}${lemonLine.slice(1)} still holding a lemon when the bell rang.`
-      : "Every lemon got traded away."
+    dudSeats.length ? lemonLine : "Every lemon got traded away."
   }${!youDud && winner === ownIndex ? " You got rid of yours." : ""}`;
 }
 

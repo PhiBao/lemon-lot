@@ -204,10 +204,15 @@ export default function Home() {
         const t = await tableFor(round);
         if (!alive) return;
         setTable(t);
-        if (t.state === 2 || t.state === 3) {
-          const s = await ownSeat(round);
-          if (alive) setSeat(s);
-          setPhase("live");
+        if (t.state >= 2) {
+          const s = await ownSeat(round).catch(() => null);
+          if (alive && s) setSeat(s);
+          if (t.state === 4) {
+            setReceipt({ winner: t.winner, sigs: {} });
+            setPhase("settled");
+          } else {
+            setPhase("live");
+          }
         }
       } catch {
         // transient
@@ -230,6 +235,11 @@ export default function Home() {
         const t = await tableFor(round);
         if (!alive) return;
         setTable(t);
+        if (t.state === 4) {
+          setReceipt({ winner: t.winner, sigs: {} });
+          setPhase("settled");
+          return;
+        }
         const s = await ownSeat(round);
         if (alive) setSeat(s);
         const snapshot: OfferSnap[] = t.offers.map((o) => ({
