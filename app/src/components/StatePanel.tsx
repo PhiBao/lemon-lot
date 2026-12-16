@@ -1,6 +1,6 @@
 "use client";
 
-export type Phase = "idle" | "boot" | "live" | "closing" | "settled" | "error";
+export type Phase = "idle" | "boot" | "lobby" | "live" | "closing" | "settled" | "error";
 
 export const STATE_PANELS: Record<string, { title: string; copy: string }> = {
   error: { title: "THE YARD IS CLOSED", copy: "Something broke. Retry." },

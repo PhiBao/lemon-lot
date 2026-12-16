@@ -11,8 +11,10 @@ import {
   Transaction,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
+import bs58 from "bs58";
 import {
   BASE_ENDPOINT,
+  EMPTY_AUTHORITY,
   EPHEMERAL_VAULT,
   ER_VALIDATOR,
   MAGIC_PROGRAM,
@@ -22,6 +24,7 @@ import {
   PRICE_FEEDS,
   PROGRAM_ID,
   ROUND_SECS,
+  ROUND_STORAGE_KEY,
 } from "./config";
 import { getBurner } from "./burner";
 import { teeConnection } from "./er";
@@ -54,14 +57,25 @@ export type Step = {
   note?: string;
 };
 
+export type BotSeat = { index: number; keypair: Keypair };
+
 export type Round = {
   id: BN;
   table: PublicKey;
   seats: PublicKey[];
   authorities: PublicKey[];
-  bots: Keypair[];
+  bots: BotSeat[];
   burner: Keypair;
   teeToken: string;
+  ownIndex: number;
+  isCreator: boolean;
+};
+
+type PersistedRound = {
+  id: string;
+  ownIndex: number;
+  isCreator: boolean;
+  bots: { index: number; secret: string }[];
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -89,11 +103,48 @@ async function waitFor<T>(
 ): Promise<T> {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
-    const value = await fn();
-    if (value !== null) return value;
+    try {
+      const value = await fn();
+      if (value !== null) return value;
+    } catch {
+      // keep polling
+    }
     await sleep(intervalMs);
   }
   throw new Error("timed out waiting for the chain");
+}
+
+/** Turn a raw RPC/Anchor failure into yard copy. The raw text stays available. */
+export function friendlyError(e: unknown): string {
+  const anyE = e as { message?: string; logs?: string[]; error?: { errorMessage?: string } };
+  const msg = `${anyE?.message ?? ""} ${anyE?.error?.errorMessage ?? ""} ${(anyE?.logs ?? []).join(" ")} ${String(e)}`;
+  if (/insufficient lamports|insufficient funds/i.test(msg))
+    return "NOT ENOUGH DEVNET SOL IN YOUR BURNER. TOP UP AND RETRY.";
+  if (/Cooldown|cooldown/i.test(msg))
+    return "ONE TABLE AT A TIME — WAIT A FEW SECONDS.";
+  if (/PoolExhausted|pool is exhausted/i.test(msg))
+    return "THE YARD IS OUT OF POTS. THE HOST HAS BEEN TOLD.";
+  if (/PoolEmpty|pool has no funds/i.test(msg))
+    return "THE POT POOL IS EMPTY. TRY AGAIN LATER.";
+  if (/SeatTaken|seat is already taken/i.test(msg))
+    return "THAT SEAT WAS JUST TAKEN. PICK ANOTHER TABLE.";
+  if (/SeatsUnfilled|not every seat/i.test(msg))
+    return "NOT EVERY SEAT IS FILLED YET.";
+  if (/TooEarly|before the deadline/i.test(msg))
+    return "THE BELL IS NOT READY YET.";
+  if (/NotLive|table is not live/i.test(msg))
+    return "THIS ROUND IS ALREADY OVER.";
+  if (/timed out|was not confirmed/i.test(msg))
+    return "THE CHAIN IS SLOW. RETRY THE STEP.";
+  if (/User rejected|rejected/i.test(msg))
+    return "CANCELLED. NOTHING WAS SENT.";
+  return "THE YARD HIT A BUMP. DETAILS BELOW.";
+}
+
+export function rawError(e: unknown): string {
+  const anyE = e as { message?: string; logs?: string[]; error?: { errorMessage?: string } };
+  const parts = [anyE?.message, anyE?.error?.errorMessage, ...(anyE?.logs ?? []), String(e)];
+  return parts.filter(Boolean).join("\n").slice(0, 1200);
 }
 
 export async function baseConnection(): Promise<Connection> {
@@ -119,10 +170,207 @@ export async function ensureFunded(
   return json.sig ?? null;
 }
 
-/** Start a round: table, delegation, private seats, VRF deal. */
-export async function startRound(
+// ---------------------------------------------------------------------------
+// persistence (resume after refresh)
+
+export function saveRound(round: Round): void {
+  if (typeof window === "undefined") return;
+  try {
+    const data: PersistedRound = {
+      id: round.id.toString(),
+      ownIndex: round.ownIndex,
+      isCreator: round.isCreator,
+      bots: round.bots.map((b) => ({
+        index: b.index,
+        secret: bs58.encode(b.keypair.secretKey),
+      })),
+    };
+    window.localStorage.setItem(ROUND_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // storage may be unavailable; the round still plays in-memory
+  }
+}
+
+export function clearRound(): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(ROUND_STORAGE_KEY);
+  }
+}
+
+function loadPersisted(): PersistedRound | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(ROUND_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedRound;
+    if (!parsed.id || typeof parsed.ownIndex !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function resumeRound(): Promise<Round | null> {
+  const persisted = loadPersisted();
+  if (!persisted) return null;
+  const burner = getBurner();
+  const id = new BN(persisted.id);
+  const bots: BotSeat[] = persisted.bots.map((b) => ({
+    index: b.index,
+    keypair: Keypair.fromSecretKey(bs58.decode(b.secret)),
+  }));
+  const round: Round = {
+    id,
+    table: tablePda(id),
+    seats: [0, 1, 2, 3].map((i) => seatPda(id, i)),
+    authorities: [],
+    bots,
+    burner,
+    teeToken: "",
+    ownIndex: persisted.ownIndex,
+    isCreator: persisted.isCreator,
+  };
+  const table = await fetchTableAny(round);
+  if (table.seats[persisted.ownIndex]?.toBase58() !== burner.publicKey.toBase58()) {
+    clearRound();
+    return null;
+  }
+  round.authorities = table.seats;
+  if (table.state >= 4) {
+    clearRound();
+    return null;
+  }
+  return round;
+}
+
+// ---------------------------------------------------------------------------
+// table reads (base before delegation, TEE after)
+
+export async function fetchTableAny(round: Round): Promise<Table> {
+  const connection = await baseConnection();
+  const baseProgram = makeProgram(connection, round.burner);
+  try {
+    return await fetchTable(baseProgram, round.table);
+  } catch {
+    const { connection: tee } = await teeConnection(round.burner);
+    const teeProgram = makeProgram(tee, round.burner);
+    return fetchTable(teeProgram, round.table);
+  }
+}
+
+export async function tableFor(round: Round): Promise<Table> {
+  return fetchTableAny(round);
+}
+
+export async function ownSeat(round: Round): Promise<Seat> {
+  const { connection: tee } = await teeConnection(round.burner);
+  const program = makeProgram(tee, round.burner);
+  try {
+    return await fetchSeat(program, round.seats[round.ownIndex]);
+  } catch {
+    const connection = await baseConnection();
+    return fetchSeat(makeProgram(connection, round.burner), round.seats[round.ownIndex]);
+  }
+}
+
+/** Delegate all five accounts in one transaction. */
+async function delegateBatch(
+  connection: Connection,
+  payer: Keypair,
+  id: BN,
+  accounts: PublicKey[],
+): Promise<string> {
+  const program = makeProgram(connection, payer);
+  const ixs = [];
+  for (let type = 0; type < 5; type++) {
+    ixs.push(
+      await program.methods
+        .delegateAccount(id, type)
+        .accounts({ pda: accounts[type], payer: payer.publicKey, validator: ER_VALIDATOR })
+        .instruction(),
+    );
+  }
+  const tx = new Transaction().add(...ixs);
+  return sendAndConfirmTransaction(connection, tx, [payer], {
+    commitment: "confirmed",
+    maxRetries: 3,
+  });
+}
+
+/** Create all five permissions in one transaction on the ER. */
+async function permissionsBatch(
+  teeProgram: any,
+  tee: Connection,
+  authority: Keypair,
+  id: BN,
+  table: PublicKey,
+  seats: PublicKey[],
+  authorities: PublicKey[],
+): Promise<string> {
+  const accounts = [table, ...seats];
+  const ixs = [];
+  for (let type = 0; type < 5; type++) {
+    const pda = accounts[type];
+    const members =
+      type === 0 ? null : [{ flags: 1 | 2, pubkey: authorities[type - 1] }];
+    ixs.push(
+      await teeProgram.methods
+        .initPermission(id, type, members)
+        .accounts({
+          permissionedAccount: pda,
+          permission: permissionPdaFromAccount(pda),
+          authority: authority.publicKey,
+          permissionProgram: PERMISSION_PROGRAM,
+          ephemeralVault: EPHEMERAL_VAULT,
+          magicProgram: MAGIC_PROGRAM,
+        })
+        .instruction(),
+    );
+  }
+  const tx = new Transaction().add(...ixs);
+  return sendAndConfirmTransaction(tee, tx, [authority], {
+    commitment: "confirmed",
+    maxRetries: 3,
+  });
+}
+
+async function fundBots(
+  connection: Connection,
+  from: Keypair,
+  bots: BotSeat[],
+): Promise<void> {
+  if (!bots.length) return;
+  const tx = new Transaction();
+  for (const bot of bots) {
+    tx.add(
+      SystemProgram.transfer({
+        fromPubkey: from.publicKey,
+        toPubkey: bot.keypair.publicKey,
+        lamports: 2_000_000,
+      }),
+    );
+  }
+  await sendAndConfirmTransaction(connection, tx, [from], { commitment: "confirmed" }).catch(
+    () => undefined,
+  );
+}
+
+async function waitLive(teeProgram: any, table: PublicKey): Promise<Table> {
+  return waitFor(
+    async () => {
+      const t = (await fetchTable(teeProgram, table)) as Table;
+      return t.state === 2 ? t : null;
+    },
+    25_000,
+    600,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// solo round (one click, bots fill seats 1-3)
+
+export async function startSoloRound(
   onStep: (step: Step) => void,
-  botCount = 3,
 ): Promise<Round> {
   const burner = getBurner();
   const connection = await baseConnection();
@@ -133,9 +381,11 @@ export async function startRound(
   await ensureFunded(burner, connection);
   step("fund", "FUND", "done");
 
-  const bots = Array.from({ length: botCount }, () => Keypair.generate());
-  const authorities = [burner.publicKey, ...bots.map((b) => b.publicKey)];
-  const isHuman = [1, ...bots.map(() => 0)];
+  const bots: BotSeat[] = [1, 2, 3].map((index) => ({
+    index,
+    keypair: Keypair.generate(),
+  }));
+  const authorities = [burner.publicKey, ...bots.map((b) => b.keypair.publicKey)];
   const id = new BN(Date.now());
   const table = tablePda(id);
   const seats = [0, 1, 2, 3].map((i) => seatPda(id, i));
@@ -143,7 +393,7 @@ export async function startRound(
 
   step("table", "TABLE", "run");
   const tableSig = await program.methods
-    .createTable(id, authorities, isHuman)
+    .createTable(id, authorities, [1, 0, 0, 0])
     .signers([burner])
     .accounts({
       creator: burner.publicKey,
@@ -160,100 +410,257 @@ export async function startRound(
   step("table", "TABLE", "done", { sig: tableSig });
 
   step("delegate", "PRIVATE SEATS", "run");
-  const delegateSigs: string[] = [];
-  for (let type = 0; type < 5; type++) {
-    const pda = type === 0 ? table : seats[type - 1];
-    delegateSigs.push(
-      await withRetry(() =>
-        program.methods
-          .delegateAccount(id, type)
-          .accounts({ pda, payer: burner.publicKey, validator: ER_VALIDATOR })
-          .rpc(),
-      ),
-    );
-  }
+  const delegateSig = await withRetry(() =>
+    delegateBatch(connection, burner, id, [table, ...seats]),
+  );
 
   const { connection: tee, token } = await teeConnection(burner);
   const teeProgram = makeProgram(tee, burner);
-  for (let type = 0; type < 5; type++) {
-    const pda = type === 0 ? table : seats[type - 1];
-    const members =
-      type === 0 ? null : [{ flags: 1 | 2, pubkey: authorities[type - 1] }];
-    await withRetry(() =>
-      teeProgram.methods
-        .initPermission(id, type, members)
-        .accounts({
-          permissionedAccount: pda,
-          permission: permissionPdaFromAccount(pda),
-          authority: burner.publicKey,
-          permissionProgram: PERMISSION_PROGRAM,
-          ephemeralVault: EPHEMERAL_VAULT,
-          magicProgram: MAGIC_PROGRAM,
-        })
-        .rpc(),
-    );
-  }
-  step("delegate", "PRIVATE SEATS", "done", { sig: delegateSigs[0] });
+  await withRetry(() =>
+    permissionsBatch(teeProgram, tee, burner, id, table, seats, authorities),
+  );
+  step("delegate", "PRIVATE SEATS", "done", { sig: delegateSig });
 
   step("deal", "DEAL", "run");
   const seed = Array.from(crypto.getRandomValues(new Uint8Array(32)));
-  const dealSig = await withRetry(() => teeProgram.methods
-    .deal(id, seed)
+  const dealSig = await withRetry(() =>
+    teeProgram.methods
+      .deal(id, seed)
+      .accounts({
+        payer: burner.publicKey,
+        table,
+        seat0: seats[0],
+        seat1: seats[1],
+        seat2: seats[2],
+        seat3: seats[3],
+        price0: PRICE_FEEDS[0],
+        price1: PRICE_FEEDS[1],
+        price2: PRICE_FEEDS[2],
+        price3: PRICE_FEEDS[3],
+        oracleQueue: ORACLE_QUEUE,
+      })
+      .rpc(),
+  );
+  step("deal", "DEAL", "done", { sig: dealSig });
+
+  await fundBots(connection, burner, bots);
+  await waitLive(teeProgram, table);
+
+  const round: Round = {
+    id,
+    table,
+    seats,
+    authorities,
+    bots,
+    burner,
+    teeToken: token,
+    ownIndex: 0,
+    isCreator: true,
+  };
+  saveRound(round);
+  return round;
+}
+
+/** Back-compat for the /dev page. */
+export const startRound = startSoloRound;
+
+// ---------------------------------------------------------------------------
+// multiplayer lobby
+
+/** Creator opens a table with seats 1-3 empty and shares the invite link. */
+export async function createLobby(
+  onStep: (step: Step) => void,
+): Promise<Round> {
+  const burner = getBurner();
+  const connection = await baseConnection();
+  const step = (key: StepKey, label: string, status: Step["status"], extra?: Partial<Step>) =>
+    onStep({ key, label, status, ...extra });
+
+  step("fund", "FUND", "run");
+  await ensureFunded(burner, connection);
+  step("fund", "FUND", "done");
+
+  const empty = new PublicKey(EMPTY_AUTHORITY);
+  const authorities = [burner.publicKey, empty, empty, empty];
+  const id = new BN(Date.now());
+  const table = tablePda(id);
+  const seats = [0, 1, 2, 3].map((i) => seatPda(id, i));
+  const program = makeProgram(connection, burner);
+
+  step("table", "TABLE", "run");
+  const tableSig = await program.methods
+    .createTable(id, authorities, [1, 0, 0, 0])
+    .signers([burner])
     .accounts({
-      payer: burner.publicKey,
+      creator: burner.publicKey,
+      pool: poolPda(),
+      player: playerPda(burner.publicKey),
       table,
       seat0: seats[0],
       seat1: seats[1],
       seat2: seats[2],
       seat3: seats[3],
-      price0: PRICE_FEEDS[0],
-      price1: PRICE_FEEDS[1],
-      price2: PRICE_FEEDS[2],
-      price3: PRICE_FEEDS[3],
-      oracleQueue: ORACLE_QUEUE,
+      systemProgram: SystemProgram.programId,
     })
-    .rpc());
-  step("deal", "DEAL", "done", { sig: dealSig });
+    .rpc();
+  step("table", "TABLE", "done", { sig: tableSig });
 
-  // fund the bots a hair so they can pay their own (zero) ER fees
-  for (const bot of bots) {
-    try {
-      const tx = new Transaction().add(
-        SystemProgram.transfer({
-          fromPubkey: burner.publicKey,
-          toPubkey: bot.publicKey,
-          lamports: 2_000_000,
-        }),
-      );
-      await sendAndConfirmTransaction(connection, tx, [burner], {
-        commitment: "confirmed",
-      });
-    } catch {
-      // a bot without lamports can still be signed for; ignore
-    }
+  const round: Round = {
+    id,
+    table,
+    seats,
+    authorities,
+    bots: [],
+    burner,
+    teeToken: "",
+    ownIndex: 0,
+    isCreator: true,
+  };
+  saveRound(round);
+  return round;
+}
+
+/** Guest claims the first empty seat at a lobby table. */
+export async function joinLobby(
+  joinId: string,
+  onStep: (step: Step) => void,
+): Promise<Round> {
+  const burner = getBurner();
+  const connection = await baseConnection();
+  const step = (key: StepKey, label: string, status: Step["status"], extra?: Partial<Step>) =>
+    onStep({ key, label, status, ...extra });
+
+  step("fund", "FUND", "run");
+  await ensureFunded(burner, connection);
+  step("fund", "FUND", "done");
+
+  const id = new BN(joinId);
+  const table = tablePda(id);
+  const seats = [0, 1, 2, 3].map((i) => seatPda(id, i));
+  const program = makeProgram(connection, burner);
+  const current = await fetchTable(program, table);
+
+  const existing = current.seats.findIndex(
+    (s) => s.toBase58() === burner.publicKey.toBase58(),
+  );
+  let ownIndex = existing;
+  if (ownIndex < 0) {
+    if (current.state !== 0) throw new Error("this table has already started");
+    const emptyIndex = current.seats.findIndex(
+      (s, i) => i >= 1 && s.toBase58() === EMPTY_AUTHORITY,
+    );
+    if (emptyIndex < 0) throw new Error("this table is full");
+    step("table", "TABLE", "run");
+    await withRetry(() =>
+      program.methods
+        .claimSeat(id, emptyIndex)
+        .signers([burner])
+        .accounts({
+          payer: burner.publicKey,
+          table,
+          seat: seats[emptyIndex],
+          player: playerPda(burner.publicKey),
+          systemProgram: SystemProgram.programId,
+        })
+        .rpc(),
+    );
+    step("table", "TABLE", "done");
+    ownIndex = emptyIndex;
   }
 
-  await waitFor(async () => {
-    const t = await fetchTable(teeProgram, table);
-    return t.state === 2 ? t : null;
-  }, 20_000);
-
-  return { id, table, seats, authorities, bots, burner, teeToken: token };
+  const round: Round = {
+    id,
+    table,
+    seats,
+    authorities: current.seats,
+    bots: [],
+    burner,
+    teeToken: "",
+    ownIndex,
+    isCreator: current.creator.toBase58() === burner.publicKey.toBase58(),
+  };
+  saveRound(round);
+  return round;
 }
 
-export async function tableFor(round: Round): Promise<Table> {
-  const { connection: tee } = await teeConnection(round.burner);
-  const program = makeProgram(tee, round.burner);
-  return fetchTable(program, round.table);
+/** Creator fills empty seats with bots, delegates, deals. */
+export async function startLobbyRound(
+  round: Round,
+  onStep: (step: Step) => void,
+): Promise<Round> {
+  const step = (key: StepKey, label: string, status: Step["status"], extra?: Partial<Step>) =>
+    onStep({ key, label, status, ...extra });
+  const connection = await baseConnection();
+  const program = makeProgram(connection, round.burner);
+  let current = await fetchTable(program, round.table);
+
+  const bots: BotSeat[] = [...round.bots];
+  step("table", "TABLE", "run");
+  for (let i = 1; i < 4; i++) {
+    if (current.seats[i].toBase58() === EMPTY_AUTHORITY) {
+      const bot = Keypair.generate();
+      await withRetry(() =>
+        program.methods
+          .fillSeat(round.id, i, bot.publicKey)
+          .accounts({ payer: round.burner.publicKey, table: round.table, seat: round.seats[i] })
+          .rpc(),
+      );
+      bots.push({ index: i, keypair: bot });
+    }
+  }
+  current = await fetchTable(program, round.table);
+  step("table", "TABLE", "done");
+
+  step("delegate", "PRIVATE SEATS", "run");
+  const delegateSig = await withRetry(() =>
+    delegateBatch(connection, round.burner, round.id, [round.table, ...round.seats]),
+  );
+  const { connection: tee, token } = await teeConnection(round.burner);
+  const teeProgram = makeProgram(tee, round.burner);
+  await withRetry(() =>
+    permissionsBatch(teeProgram, tee, round.burner, round.id, round.table, round.seats, current.seats),
+  );
+  step("delegate", "PRIVATE SEATS", "done", { sig: delegateSig });
+
+  step("deal", "DEAL", "run");
+  const seed = Array.from(crypto.getRandomValues(new Uint8Array(32)));
+  const dealSig = await withRetry(() =>
+    teeProgram.methods
+      .deal(round.id, seed)
+      .accounts({
+        payer: round.burner.publicKey,
+        table: round.table,
+        seat0: round.seats[0],
+        seat1: round.seats[1],
+        seat2: round.seats[2],
+        seat3: round.seats[3],
+        price0: PRICE_FEEDS[0],
+        price1: PRICE_FEEDS[1],
+        price2: PRICE_FEEDS[2],
+        price3: PRICE_FEEDS[3],
+        oracleQueue: ORACLE_QUEUE,
+      })
+      .rpc(),
+  );
+  step("deal", "DEAL", "done", { sig: dealSig });
+
+  await fundBots(connection, round.burner, bots);
+  await waitLive(teeProgram, round.table);
+
+  const live: Round = {
+    ...round,
+    authorities: current.seats,
+    bots,
+    teeToken: token,
+  };
+  saveRound(live);
+  return live;
 }
 
-export async function ownSeat(round: Round): Promise<Seat> {
-  const { connection: tee } = await teeConnection(round.burner);
-  const program = makeProgram(tee, round.burner);
-  return fetchSeat(program, round.seats[0]);
-}
+// ---------------------------------------------------------------------------
+// finish
 
-/** Ring the bell, bring the state back, pay the winner. */
+/** Ring the bell, bring the state back, pay the winner. Safe to re-run. */
 export async function finishRound(
   round: Round,
   onStep: (step: Step) => void,
@@ -261,16 +668,26 @@ export async function finishRound(
   const step = (key: StepKey, label: string, status: Step["status"], extra?: Partial<Step>) =>
     onStep({ key, label, status, ...extra });
   const sigs: Record<string, string> = {};
-  const { connection: tee, token } = await teeConnection(round.burner);
+  const { connection: tee } = await teeConnection(round.burner);
   const teeProgram = makeProgram(tee, round.burner);
+  const connection = await baseConnection();
+  const baseProgram = makeProgram(connection, round.burner);
+  const DELEGATION_PROGRAM = "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh";
 
-  step("bell", "BELL", "run");
-  const table = await fetchTable(teeProgram, round.table);
-  const deadlineMs = table.deadline.toNumber() * 1000;
-  if (Date.now() < deadlineMs) await sleep(deadlineMs - Date.now() + 800);
+  let table: Table;
+  try {
+    table = await fetchTable(teeProgram, round.table);
+  } catch {
+    table = await fetchTable(baseProgram, round.table);
+  }
 
-  const permissions = round.seats.map((s) => permissionPdaFromAccount(s));
-  const ringAccounts = {
+  if (table.state === 2) {
+    step("bell", "BELL", "run");
+    const deadlineMs = table.deadline.toNumber() * 1000;
+    if (Date.now() < deadlineMs) await sleep(deadlineMs - Date.now() + 800);
+
+    const permissions = round.seats.map((s) => permissionPdaFromAccount(s));
+    const ringAccounts = {
       payer: round.burner.publicKey,
       table: round.table,
       seat0: round.seats[0],
@@ -289,60 +706,72 @@ export async function finishRound(
       ephemeralVault: EPHEMERAL_VAULT,
       magicProgram: MAGIC_PROGRAM,
     };
-  // The TEE clock can lag wall time by a second or two: retry until it agrees.
-  for (let attempt = 0; attempt < 25; attempt++) {
-    try {
-      sigs.bell = await teeProgram.methods.ringBell().accounts(ringAccounts).rpc();
-      break;
-    } catch (e) {
-      const anyE = e as { message?: string; logs?: string[]; error?: { errorMessage?: string } };
-      const msg = `${anyE?.message ?? ""} ${anyE?.error?.errorMessage ?? ""} ${(anyE?.logs ?? []).join(" ")} ${String(e)}`;
-      if (/not live|not settled|already/i.test(msg)) throw e;
-      // anything else at the bell is almost always clock skew; retry
-      await sleep(1000);
+    // The TEE clock can lag wall time: retry until the bell agrees.
+    for (let attempt = 0; attempt < 25; attempt++) {
+      try {
+        sigs.bell = await teeProgram.methods.ringBell().accounts(ringAccounts).rpc();
+        break;
+      } catch (e) {
+        const anyE = e as { message?: string; logs?: string[]; error?: { errorMessage?: string } };
+        const msg = `${anyE?.message ?? ""} ${anyE?.error?.errorMessage ?? ""} ${(anyE?.logs ?? []).join(" ")} ${String(e)}`;
+        if (/not live|not settled|already/i.test(msg)) throw e;
+        await sleep(1000);
+      }
+    }
+    if (!sigs.bell) throw new Error("the bell would not ring");
+    step("bell", "BELL", "done", { sig: sigs.bell });
+    table = await fetchTable(teeProgram, round.table);
+  }
+
+  if (table.state === 3) {
+    const info = await connection.getAccountInfo(round.table);
+    if (info && info.owner.toBase58() === DELEGATION_PROGRAM) {
+      step("undelegate", "REVEAL", "run");
+      sigs.undelegate = await withRetry(() =>
+        teeProgram.methods
+          .undelegateTable(round.id)
+          .accounts({
+            payer: round.burner.publicKey,
+            table: round.table,
+            seat0: round.seats[0],
+            seat1: round.seats[1],
+            seat2: round.seats[2],
+            seat3: round.seats[3],
+          })
+          .rpc(),
+      );
+      step("undelegate", "REVEAL", "done", { sig: sigs.undelegate });
     }
   }
-  if (!sigs.bell) throw new Error("the bell would not ring");
-  step("bell", "BELL", "done", { sig: sigs.bell });
 
-  step("undelegate", "REVEAL", "run");
-  sigs.undelegate = await teeProgram.methods
-    .undelegateTable(round.id)
-    .accounts({
-      payer: round.burner.publicKey,
-      table: round.table,
-      seat0: round.seats[0],
-      seat1: round.seats[1],
-      seat2: round.seats[2],
-      seat3: round.seats[3],
-    })
-    .rpc();
-  step("undelegate", "REVEAL", "done", { sig: sigs.undelegate });
-
-  const connection = await baseConnection();
-  const program = makeProgram(connection, round.burner);
-  const DELEGATION_PROGRAM = "DELeGGvXpWV2fqJUhqcF5ZSYMS4JTLjteaAMARRSaeSh";
   const settled = await waitFor(async () => {
     const info = await connection.getAccountInfo(round.table);
     if (!info) return null;
     if (info.owner.toBase58() === DELEGATION_PROGRAM) return null;
-    const t = await fetchTable(program, round.table);
-    return t.state === 3 ? t : null;
+    const t = await fetchTable(baseProgram, round.table);
+    return t.state === 3 || t.state === 4 ? t : null;
   }, 40_000, 1000);
+
+  if (settled.state === 4) {
+    clearRound();
+    return { winner: settled.winner, sigs };
+  }
 
   step("settle", "PAY", "run");
   const winner = settled.winner;
-  sigs.settle = await program.methods
-    .settle()
-    .accounts({
-      payer: round.burner.publicKey,
-      table: round.table,
-      winnerAccount: settled.seats[winner],
-      pool: poolPda(),
-    })
-    .rpc();
+  sigs.settle = await withRetry(() =>
+    baseProgram.methods
+      .settle()
+      .accounts({
+        payer: round.burner.publicKey,
+        table: round.table,
+        winnerAccount: settled.seats[winner],
+        pool: poolPda(),
+      })
+      .rpc(),
+  );
   step("settle", "PAY", "done", { sig: sigs.settle });
-
+  clearRound();
   return { winner, sigs };
 }
 

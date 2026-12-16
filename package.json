@@ -4,7 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "./scripts/build.sh",
-    "deploy": "./scripts/deploy.sh"
+    "deploy": "./scripts/deploy.sh",
+    "test:unit": "cargo test --manifest-path programs/lemon-lot/Cargo.toml",
+    "test:e2e": "tsx scripts/e2e.ts",
+    "test:multi": "tsx scripts/spike-multi.ts"
   },
   "devDependencies": {
     "@coral-xyz/anchor": "0.32.1",

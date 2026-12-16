@@ -45,8 +45,10 @@ export const ASSETS = [
 
 export const SEATS = 4;
 export const LOTS = 4;
-export const ROUND_SECS = 90;
+export const ROUND_SECS = 60;
 export const POT_SOL = 0.05;
+export const EMPTY_AUTHORITY = "1111111111111111111111111111111111111111";
+export const ROUND_STORAGE_KEY = "lemonlot-round";
 export const BURNER_STORAGE_KEY = "lemonlot-burner";
 export const AUTH_STORAGE_PREFIX = "lemonlot-auth";
 export const MIN_PLAY_SOL = 0.01;

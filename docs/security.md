@@ -73,6 +73,13 @@ against the operator of the TEE.
 12. **Burner loss.** A player who clears browser storage loses the burner and any winnings in
     it. The UI shows the burner balance; there is no recovery flow. Accepted and documented.
 
+12. **Program upgrade authority — disclosed.** The devnet program is an upgradeable BPF loader
+    account controlled by one wallet (`6UPF…`). On devnet that is how the lobby instructions
+    shipped. The mainnet design is a multisig upgrade authority or an immutable program.
+    There is no instruction that lets the authority move a table's pot directly: `settle`
+    pays only the recorded winner or the pool, and `set_max_tables` is capped at
+    `>= tables_created`.
+
 ## Residual risks
 
 - **TEE trust**: the operator can read private hands while executing. Stated in the README.

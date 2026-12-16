@@ -6,7 +6,12 @@ import type { Seat, Table } from "@/lib/program";
 import { microToUsd } from "@/lib/program";
 
 /** Build the shareable SVG from the finished table. No libraries. */
-export function buildShareSvg(table: Table, seat: Seat | null, winner: number): string {
+export function buildShareSvg(
+  table: Table,
+  seat: Seat | null,
+  winner: number,
+  ownIndex = 0,
+): string {
   const W = 1200;
   const H = 630;
   const ink = "#12100E";
@@ -49,7 +54,7 @@ export function buildShareSvg(table: Table, seat: Seat | null, winner: number): 
     });
   }
 
-  const youWon = winner === 0;
+  const youWon = winner === ownIndex;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <rect width="${W}" height="${H}" fill="${paper}"/>
   <rect x="0" y="0" width="${W}" height="70" fill="${ink}"/>

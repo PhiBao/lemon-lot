@@ -28,7 +28,13 @@ export function SeatColumn({ index, table, ownIndex, ownLots, onPick, selected, 
       }`}
     >
       <header className="flex items-center justify-between">
-        <span className="label">{isYou ? `SEAT ${index + 1} · YOU` : `SEAT ${index + 1} · PRACTICE`}</span>
+        <span className="label">
+          {isYou
+            ? `SEAT ${index + 1} · YOU`
+            : table.isHuman?.[index] === 1
+              ? `SEAT ${index + 1} · HUMAN`
+              : `SEAT ${index + 1} · PRACTICE`}
+        </span>
       </header>
 
       <div className="grid grid-cols-2 gap-2">

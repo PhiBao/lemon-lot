@@ -6,7 +6,7 @@ import { BASE_ENDPOINT } from "@/lib/config";
  * Devnet SOL for a burner. The public cluster faucet is closed, so the house
  * pays. The faucet key holds no program authority and never the pot.
  */
-const MAX_PER_IP_PER_HOUR = 30;
+const MAX_PER_IP_PER_HOUR = 8;
 
 const hits = new Map<string, number[]>();
 

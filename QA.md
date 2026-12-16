@@ -4,7 +4,7 @@ Answers written against what was actually built. Short, honest, no marketing.
 
 ### 1. What is it, in one sentence, and who is it for?
 
-**LEMON LOT is a 90-second trading table where every hand hides one dud and the best set takes the pot.**
+**LEMON LOT is a 60-second trading table where every hand hides one dud and the best set takes the pot.**
 It is for crypto-native players (22–30) who already trade, rip packs or play poker with friends — people who want a skill game with real stakes and no house edge, not another gacha.
 
 ### 2. What did you build during the hackathon, and what did you reuse?
@@ -25,7 +25,7 @@ There is one sponsor in this event: MagicBlock. Every primitive does a job that 
 
 ### 4. What breaks first at scale, or what is the biggest known weakness?
 
-**The pool.** `create_table` is permissionless and the house pays the 0.05 SOL pot, so the pool is the budget: 60 tables, plus a 30 s per-authority cooldown. At scale this needs either paid entry or a funded-table allowlist. Second: the TEE operator can read private hands while executing — privacy is against other players and the RPC, not the operator. Third: the burner key lives in browser storage; clearing it loses any winnings held there.
+**The pool.** `create_table` is permissionless and the house pays the 0.05 SOL pot, so the pool is the budget: the cap is now raised and the pool topped up on devnet, but at mainnet scale this needs paid entry or a funded-table allowlist; each authority also has a 30 s table cooldown. Second: the TEE operator can read private hands while executing — privacy is against other players and the RPC, not the operator. Third: the burner key lives in browser storage; clearing it loses any winnings held there (the round itself is onchain and resumable from the same burner).
 
 ### 5. Why you?
 

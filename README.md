@@ -1,6 +1,6 @@
 # LEMON LOT
 
-**A 90-second used-car lot for crypto.** Everyone is secretly collecting one coin, one of your four lots is a dud, and you trade your lemon away before the bell.
+**A 60-second used-car lot for crypto.** Everyone is secretly collecting one coin, one of your four lots is a dud, and you trade your lemon away before the bell.
 
 **Live app:** https://lemon-lot.vercel.app
 **Proof (every claim is a devnet transaction):** https://lemon-lot.vercel.app/proof
@@ -13,7 +13,7 @@ Built for **Solana Blitz v11 — Play the Market** (MagicBlock), December 2026.
 
 1. Open https://lemon-lot.vercel.app — no wallet, no install. A burner key is created in your browser and the house faucet sends it devnet SOL.
 2. Press **SIT DOWN**. In ~15 seconds you get four lots, a secret collection target, and one lot stamped **AS-IS** that only you can see.
-3. Trade with the three practice seats for 90 seconds, then watch the bell reveal every hand and pay the winner **0.05 devnet SOL**.
+3. Trade for 60 seconds — solo against practice bots in one click, or open a table and send a friend the invite link to claim a seat, then watch the bell reveal every hand and pay the winner **0.05 devnet SOL**.
 
 The pot is real devnet SOL. The hands are private because the seats are private accounts on MagicBlock's TEE rollup — not because a server hides them.
 
@@ -21,7 +21,7 @@ The pot is real devnet SOL. The hands are private because the seats are private 
 
 - **Who it is for:** crypto-native players who already trade, rip packs or play poker with friends — and who are tired of games where the house takes the edge.
 - **The problem:** the social money games people have are extractive (gacha, packs, crash) or solitary (perps). There is no skill game where the fun is outsmarting other people over things you actually own, with information only you can see.
-- **The value:** a 90-second negotiation where every hand hides one defect, every offer is public, and the market — real Pyth prices — decides what the hands are worth at the bell.
+- **The value:** a 60-second negotiation where every hand hides one defect, every offer is public, and the market — real Pyth prices — decides what the hands are worth at the bell.
 - **Why now:** this game cannot exist on a transparent chain. Every hand would be readable from account data. MagicBlock's Private Ephemeral Rollup makes hidden hands playable with real settlement for the first time; zero-fee ER makes hundreds of instant offers viable; VRF makes the deal fair.
 
 ### The rules, in three lines
@@ -52,14 +52,15 @@ This is not a wrapper: remove the private rollup and the game is not a worse gam
 
 - **Event:** Solana Blitz v11 "Play the Market" — Entertainment Finance. No partner prizes or category tracks exist; the submission targets the overall placings and Wizardio's Choice.
 - **Rubric mapping** (the event judges "creativity, technical depth, and how compellingly they showcase what's possible on Solana"):
-  - *Creativity:* a market for lemons as a 90-second party game — not a prediction contest, not a pack rip, not an auction.
+  - *Creativity:* a market for lemons as a 60-second party game — not a prediction contest, not a pack rip, not an auction.
   - *Technical depth:* Private ER + access control, VRF deal, Pyth Lazer reads, permission flips at the reveal, program-owned pot accounting, permissionless settlement. Each primitive does a necessary job.
   - *Showcase:* one click to a live round; the reveal is the moment; the proof page is the receipt.
 - **Sponsor integration map:** MagicBlock only (no other partners exist for this event).
-  - Private ER + permissions — `programs/lemon-lot/src/lib.rs` (`init_permission`, `ring_bell`), `app/src/lib/lifecycle.ts`
-  - VRF — `deal` / `deal_callback` in `programs/lemon-lot/src/lib.rs`
-  - Pyth Lazer price feeds — `programs/lemon-lot/src/prices.rs`
-  - Delegation / commit+undelegate — `delegate_account`, `undelegate_table`
+  - Private ER + permissions — `programs/lemon-lot/src/lib.rs:203` (`init_permission`), `programs/lemon-lot/src/lib.rs:334` (`ring_bell` flips permissions public), `app/src/lib/lifecycle.ts` (batched delegate + permissions)
+  - VRF — `programs/lemon-lot/src/lib.rs:244` (`deal`), `programs/lemon-lot/src/lib.rs:286` (`deal_callback`)
+  - Pyth Lazer price feeds — `programs/lemon-lot/src/prices.rs:18` (`read_price`), pinned accounts checked in `ring_bell`
+  - Delegation / commit+undelegate — `programs/lemon-lot/src/lib.rs:182` (`delegate_account`), `programs/lemon-lot/src/lib.rs:557` (`undelegate_table`)
+  - Lobby seats (multiplayer) — `programs/lemon-lot/src/lib.rs` (`claim_seat`, `fill_seat`); invite link `/?join=<id>`
   - Onchain evidence — https://lemon-lot.vercel.app/proof
 
 ## Provenance
@@ -115,7 +116,9 @@ Devnet is Agave 4.5.0 and accepts only SBPF v3; the Anchor-bundled platform-tool
 | Settlement | **Real.** 0.05 devnet SOL paid to the winner's burner (`docs/spike-settle.json`). |
 | Practice bots | **Real actors**, labelled PRACTICE, client-side keys, never read another seat. |
 | Money | **Devnet only.** No mainnet, no real funds. |
-| Pool | **House-funded** on devnet (2.5 SOL, 60 tables); a bot win returns the pot to the pool. |
+| Pool | **House-funded** on devnet (2.55 SOL, cap raised to 500 tables); a bot win returns the pot to the pool. |
+| Multiplayer | **Real.** A second human claims a lobby seat by link (`claim_seat`), trades with the host, double-claim rejected (`scripts/spike-multi.ts`, `docs/spike-multi.json`). |
+| Resume | **Real.** Refresh returns to the same hand (persisted round in localStorage); abandoned rounds settle via permissionless finish. |
 
 ## Security and reliability
 
@@ -125,7 +128,8 @@ Known trust assumption: the TEE operator can read private hands while executing.
 
 ## Limitations and roadmap
 
-- Devnet only; the pool is a finite house budget, not a business model.
+- Devnet only; the pool is a finite house budget (cap 500 tables, ~2.55 SOL), not a business model. The program is upgradeable by one authority wallet on devnet — the mainnet design would put that behind a multisig or make the program immutable.
+- Multiplayer needs the host's browser open to drive practice bots and to deal; guests can play without it.
 - No accounts, profiles, seasons or leaderboards yet.
 - Burner key lives in browser storage; clearing it loses the winnings held there.
 - Bots are a simple policy, not a benchmark.

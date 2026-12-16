@@ -2,7 +2,7 @@
 
 import { teeConnection } from "./er";
 import { fetchSeat, makeProgram, type Seat, type Table } from "./program";
-import type { Round } from "./lifecycle";
+import type { BotSeat, Round } from "./lifecycle";
 
 /**
  * Practice bots. They are real actors on the ER with their own keypairs, but
@@ -12,14 +12,14 @@ import type { Round } from "./lifecycle";
 export async function botTick(
   round: Round,
   table: Table,
-  botIndex: number,
+  botSeat: BotSeat,
 ): Promise<string | null> {
   if (table.state !== 2) return null;
   const now = Math.floor(Date.now() / 1000);
   if (now >= table.deadline.toNumber()) return null;
 
-  const bot = round.bots[botIndex - 1];
-  if (!bot) return null;
+  const botIndex = botSeat.index;
+  const bot = botSeat.keypair;
   const { connection } = await teeConnection(bot);
   const program = makeProgram(connection, bot);
   const seat: Seat = await fetchSeat(program, round.seats[botIndex]);

@@ -17,6 +17,14 @@ const PRIVACY = {
   otherSeat: "empty (denied)",
 };
 
+const MULTI = {
+  table: "9EkENGvMjsZspEt23tjCpGo9cxssHTAnJtN6ZLFmAJNP",
+  claim: "xzP1f5QvsnXShq6XDGCao7sKUnshw9bAwAaDKBeKGmRH3nBdb79BujFpVKM5mnimBZBVf8jRDjMLro7GQpD5Gc5",
+  deal: "33viWd7FSrsyGbEywNDGCL8JS5XqYzmWGdubbiggWbYJ5rQFbztQ3vRuQXgoxmorZsHsyh6cJpQjgJgYYwwAgNxw",
+  ring: "2Z136ARU2jYYhUdXR6MFCbKMnbBe8PGkFfVDXbRwCWibkzgNws4i1uPKkUhXg6QKcrdAUAwACpXYLGKaquojWGgj",
+  settle: "5sFJa1zD84RJ2Kiptb3PYhz4W21W6uwxCJ7fuTvNBxkPnXtiUkVPnJLj4S2J5utAvDi6E6V9it5FUZtRhBqjxWKc",
+};
+
 const ROUND = {
   table: "49m79fuKCCLgz778d1xkXaPT8gmzp2gvHHjP9kP9AJJ8",
   ring: "4vWjM8xFeGLkPBPzxDSkVT2ckmvLEB6yprgcbMoDfNsoPq5qi5X4V4vXH9U6ZJGHyQdJ7oXw32L7UmPNSYG7cuQB",
@@ -64,6 +72,19 @@ export default function ProofPage() {
               Seat 0&apos;s authority reads its own account; the same RPC returns nothing for seat 1.
             </div>
           </div>
+        </Block>
+
+        <Block title="TWO HUMANS AT ONE TABLE">
+          <Row k="TABLE" v={MULTI.table} href={`https://explorer.solana.com/address/${MULTI.table}?cluster=devnet`} />
+          <Row k="SEAT CLAIM (GUEST BY LINK)" v={MULTI.claim} href={baseExplorerUrl(MULTI.claim)} />
+          <Row k="VRF DEAL (ER TX)" v={`${MULTI.deal.slice(0, 24)}…`} />
+          <Row k="BELL (ER TX)" v={`${MULTI.ring.slice(0, 24)}…`} />
+          <Row k="SETTLE" v={MULTI.settle} href={baseExplorerUrl(MULTI.settle)} />
+          <p className="mt-2 text-[15px]">
+            A second human claimed seat 2 by link, traded with the host, and the round settled
+            onchain. A second claim on the same seat was rejected. Recorded in{" "}
+            <span className="font-mono">docs/spike-multi.json</span>.
+          </p>
         </Block>
 
         <Block title="A ROUND THAT PAID OUT">

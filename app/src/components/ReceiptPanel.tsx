@@ -10,31 +10,73 @@ import { ShareButton } from "./ShareButton";
 type Props = {
   table: Table;
   seat: Seat | null;
+  ownIndex?: number;
   receipt: { winner: number; sigs: Record<string, string> };
   onAgain: () => void;
 };
 
-export function ReceiptPanel({ table, seat, receipt, onAgain }: Props) {
+function commentary(table: Table, ownIndex: number, winner: number): string {
+  const dudSeats: number[] = [];
+  for (let i = 0; i < SEATS; i++) {
+    const revealed = table.revealed?.[i] ?? [];
+    const faces = table.faces?.[i] ?? [];
+    let duds = 0;
+    revealed.forEach((rev, l) => {
+      if (faces[l] && !rev.trueUnits.eq(faces[l].units)) duds++;
+    });
+    if (duds > 0) dudSeats.push(i);
+  }
+  const winnerName = winner === ownIndex ? "You" : `Seat ${winner + 1}`;
+  const winnerScore = ((table.scores?.[winner]?.toNumber() ?? 0) / 1_000_000).toFixed(2);
+  const lemonLine = dudSeats.length
+    ? dudSeats
+        .map((i) => (i === ownIndex ? "you were" : `Seat ${i + 1} was`))
+        .join(", ")
+        .replace(/, ([^,]*)$/, " and $1")
+    : "";
+  const youDud = dudSeats.includes(ownIndex);
+  return `${winnerName} finished with $${winnerScore} in target lots. ${
+    dudSeats.length
+      ? `${lemonLine.charAt(0).toUpperCase()}${lemonLine.slice(1)} still holding a lemon when the bell rang.`
+      : "Every lemon got traded away."
+  }${!youDud && winner === ownIndex ? " You got rid of yours." : ""}`;
+}
+
+export function ReceiptPanel({ table, seat, ownIndex = 0, receipt, onAgain }: Props) {
   const winner = receipt.winner;
-  const youWon = winner === 0;
+  const youWon = winner === ownIndex;
   const price = table.prices ?? [];
-  const myScore = table.scores?.[0]?.toNumber() ?? 0;
+  const myScore = table.scores?.[ownIndex]?.toNumber() ?? 0;
   const bestScore = table.scores?.[winner]?.toNumber() ?? 0;
+  const winnerIsHuman = (table.isHuman?.[winner] ?? 0) === 1;
 
   return (
     <section className="mx-auto w-full max-w-6xl flex-1 px-5 py-8">
       <h2 className="display text-5xl">
         {youWon ? "You took the pot." : `Seat ${winner + 1} took the pot.`}
       </h2>
+      <p className="label mt-2 max-w-xl text-muted">{commentary(table, ownIndex, winner)}</p>
 
       <div className="card mt-6 max-w-lg p-4 font-mono text-sm">
         <Row k="ROUND" v={`#${table.id.toString().slice(-5)}`} />
         <Row k="POT" v={`${POT_SOL.toFixed(3)} SOL`} />
-        <Row k="WINNER" v={youWon ? "SEAT 1 (YOU)" : `SEAT ${winner + 1}`} />
+        <Row
+          k="WINNER"
+          v={youWon ? `SEAT ${ownIndex + 1} (YOU)` : `SEAT ${winner + 1} (${winnerIsHuman ? "HUMAN" : "PRACTICE"})`}
+        />
         <Row k="YOUR SCORE" v={seat ? `$${microToUsd(new BN(myScore)).toFixed(2)}` : "—"} />
         <Row k="BEST SCORE" v={`$${microToUsd(new BN(bestScore)).toFixed(2)}`} />
         <div className="my-2 border-t border-dashed border-ink/40" />
-        <Row k="PAID" v={youWon ? `${POT_SOL.toFixed(3)} SOL` : "TO THE POOL (PRACTICE SEAT)"} />
+        <Row
+          k="PAID"
+          v={
+            youWon
+              ? `${POT_SOL.toFixed(3)} SOL`
+              : winnerIsHuman
+                ? `TO SEAT ${winner + 1}`
+                : "TO THE POOL (PRACTICE SEAT)"
+          }
+        />
         {receipt.sigs.settle && (
           <a
             className="label underline"
@@ -45,13 +87,18 @@ export function ReceiptPanel({ table, seat, receipt, onAgain }: Props) {
             {receipt.sigs.settle.slice(0, 16)}… ↗
           </a>
         )}
+        {receipt.sigs.bell && (
+          <div className="label mt-1 text-muted">
+            BELL ON THE ER: {receipt.sigs.bell.slice(0, 16)}…
+          </div>
+        )}
       </div>
 
       <div className="mt-6 flex flex-wrap gap-3">
         <button className="btn" onClick={onAgain}>
           Play again
         </button>
-        <ShareButton table={table} seat={seat} winner={winner} />
+        <ShareButton table={table} seat={seat} winner={winner} ownIndex={ownIndex} />
         <a className="btn btn-outline" href="/proof">
           Proof
         </a>
@@ -65,6 +112,7 @@ export function ReceiptPanel({ table, seat, receipt, onAgain }: Props) {
             <div key={i} className={`border p-2 ${i === winner ? "border-2 border-money" : "border-ink/40"}`}>
               <span className="label">
                 SEAT {i + 1} {i === winner ? "· SOLD" : ""}
+                {i === ownIndex ? " · YOU" : ""}
               </span>
               <div className="mt-1 grid grid-cols-2 gap-1">
                 {best.map((f, l) => {
