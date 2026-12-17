@@ -56,11 +56,12 @@ This is not a wrapper: remove the private rollup and the game is not a worse gam
   - *Technical depth:* Private ER + access control, VRF deal, Pyth Lazer reads, permission flips at the reveal, program-owned pot accounting, permissionless settlement. Each primitive does a necessary job.
   - *Showcase:* one click to a live round; the reveal is the moment; the proof page is the receipt.
 - **Sponsor integration map:** MagicBlock only (no other partners exist for this event).
-  - Private ER + permissions — `programs/lemon-lot/src/lib.rs:203` (`init_permission`), `programs/lemon-lot/src/lib.rs:334` (`ring_bell` flips permissions public), `app/src/lib/lifecycle.ts` (batched delegate + permissions)
-  - VRF — `programs/lemon-lot/src/lib.rs:244` (`deal`), `programs/lemon-lot/src/lib.rs:286` (`deal_callback`)
-  - Pyth Lazer price feeds — `programs/lemon-lot/src/prices.rs:18` (`read_price`), pinned accounts checked in `ring_bell`
-  - Delegation / commit+undelegate — `programs/lemon-lot/src/lib.rs:182` (`delegate_account`), `programs/lemon-lot/src/lib.rs:557` (`undelegate_table`)
-  - Lobby seats (multiplayer) — `programs/lemon-lot/src/lib.rs` (`claim_seat`, `fill_seat`); invite link `/?join=<id>`
+  - Private ER + permissions — `programs/lemon-lot/src/lib.rs:203` (`init_permission`), `programs/lemon-lot/src/lib.rs:338` (`ring_bell` flips permissions public), `app/src/lib/lifecycle.ts:282` (`delegateBatch`), `app/src/lib/lifecycle.ts:306` (`permissionsBatch`)
+  - VRF — `programs/lemon-lot/src/lib.rs:244` (`deal`), `programs/lemon-lot/src/lib.rs:290` (`deal_callback`)
+  - Pyth Lazer price feeds — `programs/lemon-lot/src/prices.rs:20` (`read_price`), pinned accounts checked in `ring_bell`
+  - Delegation / commit+undelegate — `programs/lemon-lot/src/lib.rs:182` (`delegate_account`), `programs/lemon-lot/src/lib.rs:561` (`undelegate_table`)
+  - Settlement — `programs/lemon-lot/src/lib.rs:594` (`settle`)
+  - Lobby seats (multiplayer) — `programs/lemon-lot/src/lib.rs:648` (`claim_seat`), `programs/lemon-lot/src/lib.rs:680` (`fill_seat`); invite link `/?join=<id>`
   - Onchain evidence — https://lemon-lot.vercel.app/proof
 
 ## Provenance
@@ -71,19 +72,21 @@ This is not a wrapper: remove the private rollup and the game is not a worse gam
 
 ## Architecture
 
-```
-Browser (burner key + 3 practice bots)
-  ├─ base RPC  ──► Solana devnet: Pool PDA, Table PDA + pot, Player PDA
-  └─ TEE RPC   ──► Private ER: Table (public), 4 Seats (private), VRF, Pyth feeds
-```
+![Lemon Lot architecture: the pot sits in the Table PDA on Solana devnet, the table and four private seats live on MagicBlock's private ER, and Pyth and VRF feed the round](docs/architecture.svg)
+
+*The pot lamports sit in the Table PDA on the base layer. The table state and four seats are delegated to MagicBlock's private ER: the table is public, each seat is readable by its owner only. At the bell, prices come in from Pyth, the seats flip public, and the table commits and undelegates so `settle` can pay the pot once on the base layer.*
 
 - **No backend.** All state is onchain; the burner removes wallet friction; bots are client-side keypairs. One serverless route (`/api/faucet`) exists because a devnet key must stay secret and rate-limited.
-- **The pot lives on the base layer** in the Table PDA and is never delegated. Only game state is delegated. Settlement happens after `commit_and_undelegate`.
+- **The pot lives in the Table PDA** on the base layer. Game state is delegated for play; the bell commits and undelegates the table and seats, then settlement pays the pot on the base layer.
 - **Public vs private:** the table (faces, offers, deadline) is public; each seat (lots, true units, target) is private to its authority; the bell flips every seat public to reveal.
 - **Fair valuation:** lots are sized at deal time so each is worth ~$0.50 at the live price; the bell re-reads prices and scores each seat's target lots.
 - **Failure handling:** every setup step retries; the bell is retried against clock skew; `ring_bell`, `undelegate_table` and `settle` are permissionless and idempotent, so an abandoned round can always be finished.
 
-Diagrams: [`docs/architecture.svg`](docs/architecture.svg) · [`docs/round-sequence.svg`](docs/round-sequence.svg)
+### Round sequence
+
+![Lemon Lot round sequence: create table on base, delegate and set permissions on the private ER, VRF deal, 60 seconds of offers on the ER, ring the bell with Pyth prices, commit and undelegate, then settle the pot](docs/round-sequence.svg)
+
+Diagram sources (editable HTML, exported to SVG): [`docs/diagrams/lemon-lot-architecture.html`](docs/diagrams/lemon-lot-architecture.html) · [`docs/diagrams/lemon-lot-round-sequence.html`](docs/diagrams/lemon-lot-round-sequence.html)
 
 ## Running
 
@@ -116,7 +119,7 @@ Devnet is Agave 4.5.0 and accepts only SBPF v3; the Anchor-bundled platform-tool
 | Settlement | **Real.** 0.05 devnet SOL paid to the winner's burner (`docs/spike-settle.json`). |
 | Practice bots | **Real actors**, labelled PRACTICE, client-side keys, never read another seat. |
 | Money | **Devnet only.** No mainnet, no real funds. |
-| Pool | **House-funded** on devnet (2.55 SOL, cap raised to 500 tables); a bot win returns the pot to the pool. |
+| Pool | **House-funded** on devnet (cap raised to 500 tables); a bot win returns the pot to the pool. |
 | Multiplayer | **Real.** A second human claims a lobby seat by link (`claim_seat`), trades with the host, double-claim rejected (`scripts/spike-multi.ts`, `docs/spike-multi.json`). |
 | Resume | **Real.** Refresh returns to the same hand (persisted round in localStorage); abandoned rounds settle via permissionless finish. |
 
@@ -128,7 +131,7 @@ Known trust assumption: the TEE operator can read private hands while executing.
 
 ## Limitations and roadmap
 
-- Devnet only; the pool is a finite house budget (cap 500 tables, ~2.55 SOL), not a business model. The program is upgradeable by one authority wallet on devnet — the mainnet design would put that behind a multisig or make the program immutable.
+- Devnet only; the pool is a finite house budget (cap 500 tables), not a business model. The program is upgradeable by one authority wallet on devnet — the mainnet design would put that behind a multisig or make the program immutable.
 - Multiplayer needs the host's browser open to drive practice bots and to deal; guests can play without it.
 - No accounts, profiles, seasons or leaderboards yet.
 - Burner key lives in browser storage; clearing it loses the winnings held there.

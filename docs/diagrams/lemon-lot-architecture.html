@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lemon Lot architecture — what is public, what is private, where the pot lives</title>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&amp;family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #F2ECDF;
+      --color-ink:     #12100E;
+      --color-muted:   #6B6558;
+      --color-accent:  #C8321F;
+      --font-sans:     'IBM Plex Sans', system-ui, sans-serif;
+      --font-display:  'Anton', Impact, sans-serif;
+      --font-mono:     'IBM Plex Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1280px; width: 100%; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: 0.005em;
+      line-height: 1.1;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Lemon Lot</p>
+    <h1>Where the pot lives, and where the hands hide</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lemon-lot-architecture-title lemon-lot-architecture-desc">
+        <title id="lemon-lot-architecture-title">Lemon Lot architecture: base layer, private rollup, and the player</title>
+        <desc id="lemon-lot-architecture-desc">The player's browser creates a table on Solana devnet, where a pool seeds a 0.05 SOL pot into the Table PDA. The table state and four seats are delegated to MagicBlock's private TEE rollup: the table is public, the seats are private to their owners, and VRF and Pyth feeds supply the deal and the bell. The bell commits and undelegates, then the Table PDA settles the pot to the winner on the base layer.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B6558"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#C8321F"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2F6B4F"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#F2ECDF"/>
+
+        <!-- Zones (drawn before arrows and nodes) -->
+        <rect x="272" y="140" width="328" height="440" rx="8" fill="rgba(18,16,14,0.02)" stroke="rgba(18,16,14,0.10)" stroke-width="0.8"/>
+        <rect x="284" y="128" width="120" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="344" y="137" fill="rgba(18,16,14,0.45)" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SOLANA DEVNET · BASE</text>
+
+        <rect x="680" y="140" width="300" height="440" rx="8" fill="rgba(18,16,14,0.02)" stroke="rgba(18,16,14,0.10)" stroke-width="0.8"/>
+        <rect x="692" y="128" width="132" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="758" y="137" fill="rgba(18,16,14,0.45)" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.14em">MAGICBLOCK PRIVATE ER</text>
+
+        <!-- Arrows first (behind boxes) -->
+        <!-- create table: browser → table PDA -->
+        <line x1="216" y1="432" x2="320" y2="432" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- settle: table PDA → browser (headline) -->
+        <line x1="320" y1="464" x2="216" y2="464" stroke="#C8321F" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- seed pot: pool → table PDA -->
+        <line x1="432" y1="244" x2="432" y2="400" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- delegate: browser → table state (ER) -->
+        <path d="M 216,340 H 640 Q 648,340 648,332 V 220 Q 648,212 656,212 H 712" fill="none" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- offers and reads: browser → table state (ER) -->
+        <path d="M 216,362 H 612 Q 620,362 620,354 V 248 Q 620,240 628,240 H 712" fill="none" stroke="#2F6B4F" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <!-- commit: table state (ER) → table PDA (base) -->
+        <path d="M 728,268 V 292 Q 728,300 720,300 H 672 Q 664,300 664,308 V 552 Q 664,560 656,560 H 520 Q 512,560 512,552 V 504" fill="none" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- bell prices: pyth → table state (ER) -->
+        <line x1="1024" y1="216" x2="936" y2="216" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- deal: VRF → seats (ER) -->
+        <line x1="1024" y1="428" x2="936" y2="428" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Arrow labels (each on an opaque paper mask, 6–10px clear of the stroke) -->
+        <rect x="232" y="412" width="72" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="268" y="422" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CREATE TABLE</text>
+
+        <rect x="232" y="470" width="72" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="268" y="480" fill="#C8321F" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SETTLE · PAY</text>
+
+        <rect x="442" y="312" width="72" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="478" y="322" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">0.05 SOL POT</text>
+
+        <rect x="660" y="192" width="50" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="685" y="202" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DELEGATE</text>
+
+        <rect x="634" y="220" width="62" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="665" y="230" fill="#2F6B4F" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PLAYER RPC</text>
+
+        <rect x="560" y="540" width="44" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="582" y="550" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">COMMIT</text>
+
+        <rect x="940" y="196" width="80" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="980" y="206" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PRICES AT BELL</text>
+
+        <rect x="947" y="408" width="66" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="980" y="418" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DEAL · DUDS</text>
+
+        <!-- Node: Browser (input) -->
+        <rect x="40" y="300" width="176" height="88" rx="6" fill="#F2ECDF"/>
+        <rect x="40" y="300" width="176" height="88" rx="6" fill="rgba(107,101,88,0.10)" stroke="#8A8272" stroke-width="1"/>
+        <rect x="48" y="308" width="40" height="12" rx="2" fill="none" stroke="rgba(138,130,114,0.55)" stroke-width="0.8"/>
+        <text x="68" y="317" fill="#8A8272" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PLAYER</text>
+        <text x="128" y="344" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Browser</text>
+        <text x="128" y="362" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">burner · practice bots</text>
+
+        <!-- Node: Pool PDA (base) -->
+        <rect x="320" y="180" width="224" height="64" rx="6" fill="#F2ECDF"/>
+        <rect x="320" y="180" width="224" height="64" rx="6" fill="rgba(18,16,14,0.05)" stroke="#6B6558" stroke-width="1"/>
+        <rect x="328" y="188" width="32" height="12" rx="2" fill="none" stroke="rgba(107,101,88,0.50)" stroke-width="0.8"/>
+        <text x="344" y="197" fill="#6B6558" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BASE</text>
+        <text x="432" y="214" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Pool PDA</text>
+        <text x="432" y="230" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">seeds 0.05 SOL · cap 500 tables</text>
+
+        <!-- Node: Table PDA + pot (base) -->
+        <rect x="320" y="400" width="224" height="104" rx="6" fill="#F2ECDF"/>
+        <rect x="320" y="400" width="224" height="104" rx="6" fill="rgba(18,16,14,0.05)" stroke="#6B6558" stroke-width="1"/>
+        <rect x="328" y="408" width="32" height="12" rx="2" fill="none" stroke="rgba(107,101,88,0.50)" stroke-width="0.8"/>
+        <text x="344" y="417" fill="#6B6558" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BASE</text>
+        <text x="432" y="442" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Table PDA + pot</text>
+        <text x="432" y="460" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">holds 0.05 SOL on base</text>
+        <text x="432" y="476" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">settle pays it once</text>
+
+        <!-- Node: Table state on ER (public) -->
+        <rect x="712" y="180" width="224" height="88" rx="6" fill="#F2ECDF"/>
+        <rect x="712" y="180" width="224" height="88" rx="6" fill="#FFFFFF" stroke="#12100E" stroke-width="1"/>
+        <rect x="720" y="188" width="44" height="12" rx="2" fill="none" stroke="rgba(18,16,14,0.40)" stroke-width="0.8"/>
+        <text x="742" y="197" fill="#6B6558" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PUBLIC</text>
+        <text x="824" y="224" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Table (delegated)</text>
+        <text x="824" y="242" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">faces · offers · deadline</text>
+
+        <!-- Node: Seats ×4 (focal, private) -->
+        <rect x="712" y="380" width="224" height="116" rx="6" fill="#F2ECDF"/>
+        <rect x="712" y="380" width="224" height="116" rx="6" fill="rgba(200,50,31,0.08)" stroke="#C8321F" stroke-width="1"/>
+        <rect x="720" y="388" width="48" height="12" rx="2" fill="none" stroke="rgba(200,50,31,0.50)" stroke-width="0.8"/>
+        <text x="744" y="397" fill="#C8321F" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PRIVATE</text>
+        <text x="824" y="426" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Seats ×4</text>
+        <text x="824" y="444" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">lots · true units · target</text>
+        <text x="824" y="464" fill="#C8321F" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">readable by owner only</text>
+
+        <!-- Node: Pyth Lazer (oracle) -->
+        <rect x="1024" y="180" width="216" height="72" rx="6" fill="#F2ECDF"/>
+        <rect x="1024" y="180" width="216" height="72" rx="6" fill="rgba(18,16,14,0.03)" stroke="rgba(18,16,14,0.30)" stroke-width="1"/>
+        <rect x="1032" y="188" width="40" height="12" rx="2" fill="none" stroke="rgba(18,16,14,0.22)" stroke-width="0.8"/>
+        <text x="1052" y="197" fill="#8A8272" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ORACLE</text>
+        <text x="1132" y="218" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Pyth Lazer</text>
+        <text x="1132" y="236" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">4 feeds at the bell</text>
+
+        <!-- Node: MagicBlock VRF (oracle) -->
+        <rect x="1024" y="380" width="216" height="80" rx="6" fill="#F2ECDF"/>
+        <rect x="1024" y="380" width="216" height="80" rx="6" fill="rgba(18,16,14,0.03)" stroke="rgba(18,16,14,0.30)" stroke-width="1"/>
+        <rect x="1032" y="388" width="40" height="12" rx="2" fill="none" stroke="rgba(18,16,14,0.22)" stroke-width="0.8"/>
+        <text x="1052" y="397" fill="#8A8272" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ORACLE</text>
+        <text x="1132" y="420" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">MagicBlock VRF</text>
+        <text x="1132" y="438" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">deal + one dud per seat</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="624" x2="1240" y2="624" stroke="rgba(18,16,14,0.10)" stroke-width="0.8"/>
+        <text x="40" y="642" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="40" y="656" width="14" height="10" rx="2" fill="rgba(200,50,31,0.08)" stroke="#C8321F" stroke-width="1"/>
+        <text x="60" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Private hand</text>
+
+        <rect x="156" y="656" width="14" height="10" rx="2" fill="rgba(18,16,14,0.05)" stroke="#6B6558" stroke-width="1"/>
+        <text x="176" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Base account</text>
+
+        <rect x="292" y="656" width="14" height="10" rx="2" fill="#FFFFFF" stroke="#12100E" stroke-width="1"/>
+        <text x="312" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Public state</text>
+
+        <rect x="408" y="656" width="14" height="10" rx="2" fill="rgba(107,101,88,0.10)" stroke="#8A8272" stroke-width="1"/>
+        <text x="428" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Player</text>
+
+        <rect x="496" y="656" width="14" height="10" rx="2" fill="rgba(18,16,14,0.03)" stroke="rgba(18,16,14,0.30)" stroke-width="1"/>
+        <text x="516" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Oracle</text>
+
+        <line x1="588" y1="661" x2="616" y2="661" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="624" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">call / action</text>
+
+        <line x1="724" y1="661" x2="752" y2="661" stroke="#6B6558" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="760" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">commit back</text>
+
+        <line x1="860" y1="661" x2="888" y2="661" stroke="#2F6B4F" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="896" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">player RPC</text>
+
+        <line x1="992" y1="661" x2="1020" y2="661" stroke="#C8321F" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="1028" y="665" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">settlement</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

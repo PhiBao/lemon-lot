@@ -1,66 +1,158 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480">
-  <rect width="1200" height="480" fill="#F2ECDF"/>
-  <text x="40" y="54" font-family="Anton, Impact, sans-serif" font-size="32" fill="#12100E">A ROUND, END TO END</text>
-  <text x="40" y="80" font-family="monospace" font-size="13" fill="#6B6558">ELEVEN SETUP TRANSACTIONS, NINETY SECONDS OF TRADING, ONE PAYOUT</text>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="lemon-lot-round-sequence-title lemon-lot-round-sequence-desc" id="lemon-lot-round-sequence-root">
+        <title id="lemon-lot-round-sequence-title">Lemon Lot round sequence: base layer, private ER, and oracles</title>
+        <desc id="lemon-lot-round-sequence-desc">A player creates a table with a 0.05 SOL pot on Solana base, delegates the table and four seats to the private ER with owner-only permissions, and requests a VRF deal. Offers run in a loop for 60 seconds on the ER. The bell reads four Pyth feeds, reveals the seats, then the table commits and undelegates so the base-layer pot can settle to the winner.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #lemon-lot-round-sequence-root { --color-paper:   #F2ECDF;
+      --color-ink:     #12100E;
+      --color-muted:   #6B6558;
+      --color-accent:  #C8321F;
+      --font-sans:     'IBM Plex Sans', system-ui, sans-serif;
+      --font-display:  'Anton', Impact, sans-serif;
+      --font-mono:     'IBM Plex Mono', ui-monospace, monospace; }
+      #lemon-lot-round-sequence-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #lemon-lot-round-sequence-root .diagram-container { width: 100%; overflow-x: auto; }
+      #lemon-lot-round-sequence-root .diagram-container { overflow-x: visible; }</style>
+          <marker id="lemon-lot-round-sequence-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#6B6558"/></marker>
+          <marker id="lemon-lot-round-sequence-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#C8321F"/></marker>
+        </defs>
 
-  <defs>
-    <marker id="b" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
-      <path d="M0,0 L0,6 L8,3 z" fill="#12100E"/>
-    </marker>
-  </defs>
+        <rect width="100%" height="100%" fill="#F2ECDF"/>
 
-  <!-- timeline -->
-  <line x1="60" y1="250" x2="1140" y2="250" stroke="#12100E" stroke-width="2"/>
+        <!-- Lifelines -->
+        <line x1="160" y1="96" x2="160" y2="724" stroke="#12100e" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="480" y1="96" x2="480" y2="724" stroke="#12100e" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="800" y1="96" x2="800" y2="724" stroke="#12100e" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="1120" y1="96" x2="1120" y2="724" stroke="#12100e" stroke-opacity="0.20" stroke-width="1" stroke-dasharray="3,3"/>
 
-  <!-- steps -->
-  <g font-family="monospace" font-size="12" fill="#12100E">
-    <circle cx="100" cy="250" r="10" fill="#12100E"/>
-    <text x="100" y="210" text-anchor="middle">1</text>
-    <text x="100" y="290" text-anchor="middle">create table</text>
-    <text x="100" y="308" text-anchor="middle" fill="#6B6558">pool seeds pot</text>
+        <!-- Activation bars (drawn before message arrows so arrows land on their edges) -->
+        <rect x="476" y="144" width="8" height="26" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
+        <rect x="796" y="184" width="8" height="138" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
+        <rect x="1116" y="264" width="8" height="52" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
+        <rect x="796" y="404" width="8" height="74" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
+        <rect x="796" y="530" width="8" height="96" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
+        <rect x="1116" y="570" width="8" height="52" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
+        <rect x="476" y="650" width="8" height="56" fill="#12100e" fill-opacity="0.06" stroke="#6B6558" stroke-width="0.8"/>
 
-    <circle cx="240" cy="250" r="10" fill="#12100E"/>
-    <text x="240" y="210" text-anchor="middle">2</text>
-    <text x="240" y="290" text-anchor="middle">delegate ×5</text>
-    <text x="240" y="308" text-anchor="middle" fill="#6B6558">table + seats → TEE</text>
+        <!-- Loop frame (before messages and labels) -->
+        <rect x="148" y="346" width="664" height="150" rx="4" fill="#12100e" fill-opacity="0.02" stroke="#12100e" stroke-opacity="0.22" stroke-width="1"/>
+        <rect x="148" y="346" width="44" height="16" rx="2" fill="#F2ECDF" stroke="#12100e" stroke-opacity="0.22" stroke-width="1"/>
+        <text x="170" y="358" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.12em">LOOP</text>
+        <text x="160" y="378" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" letter-spacing="0.04em">[60 s round · offers free on ER]</text>
 
-    <circle cx="380" cy="250" r="10" fill="#12100E"/>
-    <text x="380" y="210" text-anchor="middle">3</text>
-    <text x="380" y="290" text-anchor="middle">permissions ×5</text>
-    <text x="380" y="308" text-anchor="middle" fill="#6B6558">seats private</text>
+        <!-- Message arrows (time flows top → down) -->
+        <!-- M1: Player → Base -->
+        <line x1="164" y1="150" x2="476" y2="150" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M2: Player → ER -->
+        <line x1="164" y1="190" x2="796" y2="190" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M3: Player → ER -->
+        <line x1="164" y1="230" x2="796" y2="230" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M4: ER → Oracles -->
+        <line x1="804" y1="270" x2="1116" y2="270" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M5: Oracles → ER (return) -->
+        <line x1="1116" y1="310" x2="804" y2="310" stroke="#6B6558" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M6: Player → ER (inside loop) -->
+        <line x1="164" y1="410" x2="796" y2="410" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M7: ER → Player (return inside loop) -->
+        <line x1="796" y1="460" x2="164" y2="460" stroke="#6B6558" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M8: Player → ER -->
+        <line x1="164" y1="536" x2="796" y2="536" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M9: ER → Oracles -->
+        <line x1="804" y1="576" x2="1116" y2="576" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M10: Oracles → ER (return) -->
+        <line x1="1116" y1="616" x2="804" y2="616" stroke="#6B6558" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M11: Player → Base -->
+        <line x1="164" y1="656" x2="476" y2="656" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <!-- M12: Base → Player (headline success) -->
+        <line x1="476" y1="696" x2="164" y2="696" stroke="#C8321F" stroke-width="1.4" marker-end="url(#lemon-lot-round-sequence-arrow-accent)"/>
 
-    <circle cx="520" cy="250" r="10" fill="#C8321F"/>
-    <text x="520" y="210" text-anchor="middle">4</text>
-    <text x="520" y="290" text-anchor="middle">VRF deal</text>
-    <text x="520" y="308" text-anchor="middle" fill="#6B6558">16 lots, 1 dud each</text>
+        <!-- Message labels (opaque paper masks, 8px above each stroke) -->
+        <rect x="284" y="130" width="72" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="320" y="140" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CREATE TABLE</text>
 
-    <circle cx="660" cy="250" r="10" fill="#E3F04A" stroke="#12100E"/>
-    <text x="660" y="210" text-anchor="middle">5</text>
-    <text x="660" y="290" text-anchor="middle">90 seconds</text>
-    <text x="660" y="308" text-anchor="middle" fill="#6B6558">offers, free on the ER</text>
+        <rect x="615" y="170" width="50" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="640" y="180" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DELEGATE</text>
 
-    <circle cx="800" cy="250" r="10" fill="#12100E"/>
-    <text x="800" y="210" text-anchor="middle">6</text>
-    <text x="800" y="290" text-anchor="middle">bell</text>
-    <text x="800" y="308" text-anchor="middle" fill="#6B6558">4 prices, scores, reveal</text>
+        <rect x="609" y="210" width="62" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="640" y="220" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DEAL (VRF)</text>
 
-    <circle cx="940" cy="250" r="10" fill="#12100E"/>
-    <text x="940" y="210" text-anchor="middle">7</text>
-    <text x="940" y="290" text-anchor="middle">commit + undelegate</text>
-    <text x="940" y="308" text-anchor="middle" fill="#6B6558">state back on Solana</text>
+        <rect x="926" y="250" width="68" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="960" y="260" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">VRF REQUEST</text>
 
-    <circle cx="1080" cy="250" r="10" fill="#2F6B4F"/>
-    <text x="1080" y="210" text-anchor="middle">8</text>
-    <text x="1080" y="290" text-anchor="middle">settle</text>
-    <text x="1080" y="308" text-anchor="middle" fill="#6B6558">0.05 SOL to the winner</text>
-  </g>
+        <rect x="922" y="290" width="76" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="960" y="300" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DEAL_CALLBACK</text>
 
-  <text x="60" y="380" font-family="monospace" font-size="12" fill="#6B6558">Setup is permissionless and retryable. The bell can be rung by anyone after the deadline.</text>
-  <text x="60" y="402" font-family="monospace" font-size="12" fill="#6B6558">If a player walks away, any later client can finish steps 6–8; the pot cannot be taken twice.</text>
-  <text x="60" y="424" font-family="monospace" font-size="12" fill="#6B6558">A practice seat that wins returns the pot to the pool; only a human seat is paid.</text>
+        <rect x="601" y="390" width="78" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="640" y="400" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">MAKE · ACCEPT</text>
 
-  <g transform="translate(1020 60) rotate(-6)">
-    <rect x="0" y="0" width="140" height="44" fill="none" stroke="#C8321F" stroke-width="4"/>
-    <text x="70" y="31" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="26" fill="#C8321F">AS-IS</text>
-  </g>
-</svg>
+        <rect x="601" y="440" width="78" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="640" y="450" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">FACES UPDATED</text>
+
+        <rect x="611" y="516" width="58" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="640" y="526" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RING_BELL</text>
+
+        <rect x="923" y="556" width="74" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="960" y="566" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">READ 4 FEEDS</text>
+
+        <rect x="938" y="596" width="44" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="960" y="606" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PRICES</text>
+
+        <rect x="295" y="636" width="50" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="320" y="646" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">COMMIT</text>
+
+        <rect x="283" y="676" width="74" height="12" rx="2" fill="#F2ECDF"/>
+        <text x="320" y="686" fill="#C8321F" font-size="8" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">PAY 0.05 SOL</text>
+
+        <!-- Actor boxes (drawn after arrows/labels) -->
+        <!-- Player (soft) -->
+        <rect x="60" y="40" width="200" height="56" rx="6" fill="#F2ECDF"/>
+        <rect x="60" y="40" width="200" height="56" rx="6" fill="#6b6558" fill-opacity="0.10" stroke="#8A8272" stroke-width="1"/>
+        <rect x="68" y="48" width="34" height="12" rx="2" fill="none" stroke="#8a8272" stroke-opacity="0.55" stroke-width="0.8"/>
+        <text x="85" y="57" fill="#8A8272" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+        <text x="160" y="74" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Player</text>
+        <text x="160" y="88" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">one-click browser · burner</text>
+
+        <!-- Solana base -->
+        <rect x="380" y="40" width="200" height="56" rx="6" fill="#F2ECDF"/>
+        <rect x="380" y="40" width="200" height="56" rx="6" fill="#12100e" fill-opacity="0.05" stroke="#6B6558" stroke-width="1"/>
+        <rect x="388" y="48" width="34" height="12" rx="2" fill="none" stroke="#6b6558" stroke-opacity="0.50" stroke-width="0.8"/>
+        <text x="405" y="57" fill="#6B6558" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BASE</text>
+        <text x="480" y="74" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Solana base</text>
+        <text x="480" y="88" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">devnet · Pool + Table PDAs</text>
+
+        <!-- Private ER (focal) -->
+        <rect x="700" y="40" width="200" height="56" rx="6" fill="#F2ECDF"/>
+        <rect x="700" y="40" width="200" height="56" rx="6" fill="#c8321f" fill-opacity="0.08" stroke="#C8321F" stroke-width="1"/>
+        <rect x="708" y="48" width="34" height="12" rx="2" fill="none" stroke="#c8321f" stroke-opacity="0.50" stroke-width="0.8"/>
+        <text x="725" y="57" fill="#C8321F" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">TEE</text>
+        <text x="800" y="74" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Private ER</text>
+        <text x="800" y="88" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">Table + 4 private Seats</text>
+
+        <!-- Oracles -->
+        <rect x="1020" y="40" width="200" height="56" rx="6" fill="#F2ECDF"/>
+        <rect x="1020" y="40" width="200" height="56" rx="6" fill="#12100e" fill-opacity="0.03" stroke="#12100e" stroke-opacity="0.30" stroke-width="1"/>
+        <rect x="1028" y="48" width="42" height="12" rx="2" fill="none" stroke="#12100e" stroke-opacity="0.22" stroke-width="0.8"/>
+        <text x="1049" y="57" fill="#8A8272" font-size="7" font-family="'IBM Plex Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ORACLE</text>
+        <text x="1120" y="74" fill="#12100E" font-size="12" font-weight="600" font-family="'IBM Plex Sans', sans-serif" text-anchor="middle">Oracles</text>
+        <text x="1120" y="88" fill="#6B6558" font-size="9" font-family="'IBM Plex Mono', monospace" text-anchor="middle">VRF · Pyth Lazer feeds</text>
+
+        <!-- Legend strip -->
+        <line x1="56" y1="736" x2="1224" y2="736" stroke="#12100e" stroke-opacity="0.10" stroke-width="0.8"/>
+        <text x="56" y="752" fill="#6B6558" font-size="8" font-family="'IBM Plex Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="56" y="766" width="14" height="10" rx="2" fill="#c8321f" fill-opacity="0.08" stroke="#C8321F" stroke-width="1"/>
+        <text x="76" y="775" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Focal actor</text>
+
+        <line x1="168" y1="771" x2="196" y2="771" stroke="#6B6558" stroke-width="1.2" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <text x="204" y="775" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Call</text>
+
+        <line x1="272" y1="771" x2="300" y2="771" stroke="#6B6558" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#lemon-lot-round-sequence-arrow)"/>
+        <text x="308" y="775" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Return</text>
+
+        <line x1="384" y1="771" x2="412" y2="771" stroke="#C8321F" stroke-width="1.4" marker-end="url(#lemon-lot-round-sequence-arrow-accent)"/>
+        <text x="420" y="775" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Payout</text>
+
+        <rect x="492" y="762" width="30" height="18" rx="3" fill="#12100e" fill-opacity="0.02" stroke="#12100e" stroke-opacity="0.22" stroke-width="1"/>
+        <text x="530" y="775" fill="#6B6558" font-size="8.5" font-family="'IBM Plex Sans', sans-serif">Loop frame</text>
+      </svg>
